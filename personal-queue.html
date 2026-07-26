@@ -40,6 +40,7 @@
   .seg button:last-child{border-right:0;}
   .seg button.active{background:var(--accent);color:#fff;}
   .seg button:not(.active):hover{background:#eef1ef;}
+  .field .sortsel + .reroll{vertical-align:middle;}
   select.sortsel{font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;}
   .stepper{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:var(--radius);overflow:hidden;}
   .countrow{display:flex;gap:8px;align-items:center;}
@@ -184,6 +185,24 @@
   .ep-actions{display:flex;gap:6px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line);}
   .ep-actions button{border:1px solid var(--line-strong);border-radius:6px;padding:6px 16px;cursor:pointer;font:inherit;font-size:12.5px;}
 
+  /* --- filter pills (multi-select timing) --- */
+  .pills{display:flex;flex-wrap:wrap;gap:6px;}
+  .pill{font:inherit;font-size:12px;padding:5px 13px;border-radius:20px;border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);cursor:pointer;transition:transform .06s;}
+  .pill:hover{border-color:var(--accent);}
+  .pill:active{transform:translateY(1px);}
+  .pill.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  .pill.pill-all{border-style:dashed;}
+  .pill.pill-all.on{border-style:solid;background:var(--ink-soft);border-color:var(--ink-soft);}
+  .pills.overridden{opacity:.4;}
+
+  /* --- reviewed-today (shuffle suppression) --- */
+  .reviewedbar{display:flex;align-items:center;gap:10px;margin:2px 2px 8px;font-size:11.5px;color:var(--ink-faint);}
+  .reviewedbar-txt{font-style:italic;}
+  .reviewedbar-link{border:0;background:transparent;color:var(--accent);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:underline;padding:1px 3px;}
+  .reviewedbar-link:hover{color:var(--ink);}
+  .badge.reviewed{background:#eef3f1;color:var(--ink-faint);border:1px solid var(--line);font-weight:500;}
+  .row.reviewed-dim{opacity:.62;}
+
   /* --- keyboard focus --- */
   .row.kfocus{outline:2px solid var(--accent);outline-offset:1px;}
 
@@ -194,10 +213,11 @@
   .snoozemenu{position:absolute;top:calc(100% + 4px);right:0;z-index:60;background:#fff;border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);min-width:140px;padding:4px;}
 
   /* --- shuffle --- */
-  .shuffle.on{background:var(--accent);color:#fff;border-color:var(--accent);}
-  .shuffle:disabled{opacity:.4;cursor:not-allowed;}
-  .shuffle-off{border:1px solid var(--line-strong);background:#fff;border-radius:var(--radius);padding:6px 9px;cursor:pointer;font:inherit;color:var(--ink-faint);}
-  .shuffle-off:hover{background:var(--red-soft);color:var(--red);border-color:var(--red);}
+  .reroll{border:1px solid var(--line-strong);background:#fff;border-radius:7px;padding:6px 10px;margin-left:6px;cursor:pointer;font:inherit;color:var(--accent);}
+  .reroll:hover{background:var(--accent-soft);border-color:var(--accent);}
+  .seg.overridden{opacity:.4;pointer-events:auto;}
+  .seg.overridden button{cursor:pointer;}
+  .seg-note{font-size:10.5px;color:var(--ink-faint);margin-top:3px;font-style:italic;}
 
   /* --- help --- */
   .hkbtn{border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);border-radius:50%;width:26px;height:26px;font:inherit;font-weight:600;cursor:pointer;line-height:1;}
@@ -317,8 +337,9 @@ const state = {
   choiceStatus: [], choiceCategory: [], choiceProject: [],  // canonical lists from Grist column metadata
   typesChecked: false,
   // queue settings (persisted)
-  projects: [], categories: [], timing: "all", sort: "due", count: 5, limit: true, randSeed: "seed1", upWindow: 0,
-  search: "", shuffled: false, railOpen: true, statView: null, headCollapsed: false,
+  projects: [], categories: [], timings: [], sort: "due", count: 5, limit: true, randSeed: "seed1", upWindow: 0,
+  search: "", railOpen: true, statView: null, headCollapsed: false,
+  reviewed: {}, showReviewed: false,   // "reviewed today" suppression (shuffle only)
   selected: new Set(),          // bulk-action selection
   focusIdx: -1,                 // keyboard cursor
   // transient editor state
@@ -479,6 +500,28 @@ async function detectColumnTypes(){
 
 /* ===================== Grist write ===================== */
 function selectInGrist(rowId){try{grist.setCursorPos({rowId});}catch(e){}}
+
+/* ---- "Reviewed today" suppression (shuffle only) ----
+   When you deliberately touch a task (edit, snooze, push its date, change status,
+   etc.), it is stamped with today's date. While shuffling, a task stamped today is
+   held back so shuffle keeps surfacing things you HAVEN'T looked at yet. Stamps are
+   keyed to the calendar day, so everything reappears tomorrow. A "show" toggle
+   reveals them on demand within the day. */
+function todayStamp(){const d=new Date();return pad4(d.getFullYear())+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
+function pruneReviewed(){
+  const t=todayStamp();let changed=false;
+  Object.keys(state.reviewed).forEach(id=>{if(state.reviewed[id]!==t){delete state.reviewed[id];changed=true;}});
+  return changed;
+}
+function markReviewed(id){
+  if(id===undefined||id===null)return;
+  pruneReviewed();
+  state.reviewed[String(id)]=todayStamp();
+  persist();
+}
+function isReviewedToday(r){return state.reviewed[String(r.id)]===todayStamp();}
+function reviewedInList(list){pruneReviewed();return list.filter(isReviewedToday);}
+
 async function writeField(rowId,colId,value,label){
   if(!colId)return;const fields={};fields[colId]=value;
   try{await grist.selectedTable.update({id:rowId,fields:fields});}
@@ -499,7 +542,7 @@ function setRecurrence(id,n){if(state.mapped.Recurrence)writeField(id,state.cols
 function setCategory(id,arr){if(state.mapped.Category)writeField(id,state.cols.Category,encodeMulti(arr,state.catMulti),"category");}
 function setPriority(id,v){if(!state.mapped.Priority)return;writeField(id,state.cols.Priority,(v&&PRIORITIES.indexOf(v)>=0)?v:null,"priority");}
 
-function persist(){if(!state.haveGrist)return;try{grist.setOptions({projects:state.projects,categories:state.categories,timing:state.timing,sort:state.sort,count:state.count,limit:state.limit,randSeed:state.randSeed,upWindow:state.upWindow,shuffled:state.shuffled,statView:state.statView,headCollapsed:state.headCollapsed,railOpen:state.railOpen});}catch(e){}}
+function persist(){if(!state.haveGrist)return;try{grist.setOptions({projects:state.projects,categories:state.categories,timings:state.timings,sort:state.sort,count:state.count,limit:state.limit,randSeed:state.randSeed,upWindow:state.upWindow,statView:state.statView,headCollapsed:state.headCollapsed,railOpen:state.railOpen,reviewed:state.reviewed});}catch(e){}}
 
 function encodeDateObj(d){if(state.dueIsDateTime)return new Date(d.getFullYear(),d.getMonth(),d.getDate(),0,0,0,0).getTime()/1000;return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000;}
 async function createTask(fields){
@@ -565,29 +608,27 @@ function matchesSearch(r){
 }
 function eligible(r){
   const view=statViewActive();
-  // Project / category / search always apply, in every view.
+  // Category / project / search always apply, in every view.
   if(!matchesSearch(r))return false;
   if(state.projects.length){const p=recProj(r);if(!p.some(x=>state.projects.indexOf(x)>=0))return false;}
   if(state.categories.length){const c=recCats(r);if(!c.some(x=>state.categories.indexOf(x)>=0))return false;}
   if(view)return view.match(r);          // a stat view replaces the done/timing rules
   if(isDoneOrCancelled(r))return false;
-  // A critically overdue task is never hidden by a timing filter. Pinning is absolute:
-  // it would be worse than useless to promise a task can't be missed and then let
-  // "Upcoming, due within 14 days" quietly drop a 91-day-late filing.
+  // A critically overdue task is never hidden by a timing filter. Pinning is absolute.
   if(isPinned(r))return true;
-  const t=timingOf(r);
-  if(state.timing==="ongoing")return t==="ongoing";   // undated only
-  if(state.timing==="overdue")return t==="overdue";
-  if(state.timing==="upcoming"){
-    if(t==="ongoing")return false;                    // undated has no deadline to be "upcoming"
-    if(t==="overdue")return false;
-    if(state.upWindow>0){
-      const d=daysDiff(r);                            // never null here: t is today/upcoming
-      if(d>state.upWindow)return false;
-    }
-    return true;
+  const t=timingOf(r);                                 // "overdue" | "today" | "upcoming" | "ongoing"
+  const sel=state.timings;                             // [] = no timing filter (show all)
+  if(sel.length){
+    // "today" counts as upcoming for filtering purposes (it hasn't passed yet).
+    const bucket=(t==="today")?"upcoming":t;
+    if(sel.indexOf(bucket)<0)return false;
   }
-  return true;                                        // "all" — includes ongoing
+  // The "due within N days" window applies to dated tasks that aren't overdue.
+  if(state.upWindow>0&&(t==="upcoming"||t==="today")){
+    const d=daysDiff(r);                               // not null: t is today/upcoming
+    if(d>state.upWindow)return false;
+  }
+  return true;
 }
 function hashf(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
 function randKey(id){return hashf(state.randSeed+":"+id);}
@@ -701,7 +742,7 @@ function sortQueue(list){
   else if(state.sort==="assigned-old")arr.sort((a,b)=>{const av=assignedVal(a),bv=assignedVal(b);return (av===-Infinity?Infinity:av)-(bv===-Infinity?Infinity:bv);});
   else if(state.sort==="overdue")arr.sort((a,b)=>overdueTier(b)-overdueTier(a)||overdueDays(b)-overdueDays(a)||dueSortKey(a)-dueSortKey(b));
   else if(state.sort==="risk")arr.sort((a,b)=>urgencyBand(b)-urgencyBand(a)||shuffleWeight(b)-shuffleWeight(a)||dueSortKey(a)-dueSortKey(b));
-  else if(state.sort==="random")arr.sort((a,b)=>randKey(a.id)-randKey(b.id));
+  else if(state.sort==="shuffle")arr.sort((a,b)=>randKey(a.id)-randKey(b.id));
   return arr;
 }
 /* All eligible tasks, in display order. */
@@ -710,19 +751,27 @@ function queueList(){return sortQueue(state.records.filter(eligible));}
    otherwise the first N of the sorted list. Sort always governs display order. */
 function shownList(all){
   if(statViewActive())return all;        // a stat view shows every matching task
-  if(!state.limit)return all;
-  if(state.shuffled){
-    const picked=weightedPick(all,state.count,state.randSeed);
-    const ids=new Set(picked.map(r=>r.id));
-    return all.filter(r=>ids.has(r.id));   // keep sort order
+  // In shuffle, hold back tasks already reviewed/edited today (unless revealing).
+  let pool=all;
+  if(state.sort==="shuffle"&&!state.showReviewed){
+    pruneReviewed();
+    // A critically overdue task is never suppressed, even if reviewed — pinning wins.
+    pool=all.filter(r=>isPinned(r)||!isReviewedToday(r));
   }
-  // not shuffled: still guarantee pinned (critically overdue) tasks are never hidden
-  const head=all.slice(0,state.count);
+  if(!state.limit)return pool;
+  if(state.sort==="shuffle"){
+    // weighted random pick of N; pinned tasks always included (handled in weightedPick)
+    const picked=weightedPick(pool,state.count,state.randSeed);
+    const ids=new Set(picked.map(r=>r.id));
+    return pool.filter(r=>ids.has(r.id));   // keep display order
+  }
+  // otherwise: top N, but pinned (critically overdue) tasks are never hidden
+  const head=pool.slice(0,state.count);
   const ids=new Set(head.map(r=>r.id));
-  const missedPins=all.filter(r=>isPinned(r)&&!ids.has(r.id));
+  const missedPins=pool.filter(r=>isPinned(r)&&!ids.has(r.id));
   if(!missedPins.length)return head;
   const merged=new Set(head.concat(missedPins).map(r=>r.id));
-  return all.filter(r=>merged.has(r.id));
+  return pool.filter(r=>merged.has(r.id));
 }
 
 /* ---- Stats strip (utility 6) ---- */
@@ -904,6 +953,7 @@ function snoozeTask(r,days){
   const base=new Date();                       // snooze is relative to today, not the old due date
   const restore=undoableFieldChange([r.id]);
   setDue(r.id,encodeDateObj(addCalendarDays(base,days)));
+  markReviewed(r.id);
   pushUndo("Snoozed \u201c"+(r.title||"task")+"\u201d "+days+"d",restore);
 }
 function nextMondayDays(){const n=new Date();const dow=n.getDay();return ((8-dow)%7)||7;}
@@ -980,7 +1030,7 @@ document.addEventListener("keydown",(e)=>{
     case "k": case "ArrowUp": e.preventDefault();if(state.focusIdx<0)state.focusIdx=0;move(-1);break;
     case "c": case "C": {const r=cur();if(!r||!state.mapped.Status)break;e.preventDefault();
       const v=(statusOptions().find(s=>COMPLETE_WORDS.has(String(s).toLowerCase())))||"Complete";
-      const restore=undoableFieldChange([r.id]);setStatus(r.id,v);
+      const restore=undoableFieldChange([r.id]);setStatus(r.id,v);markReviewed(r.id);
       pushUndo("Completed \u201c"+(r.title||"task")+"\u201d",restore);break;}
     case "e": case "E": {const r=cur();if(!r)break;e.preventDefault();state.expandedRows.add(r.id);openInlineEditor("title",r.id);break;}
     case "s": case "S": {const r=cur();if(!r)break;e.preventDefault();snoozeTask(r,1);break;}
@@ -1086,14 +1136,36 @@ function render(){
   if(view){
     meta.textContent="Showing all "+all.length+" \u201c"+view.label+"\u201d task"+(all.length===1?"":"s")+" \u00b7 "+who+cats;
   }else{
-    const timingLabel=state.timing==="upcoming"&&state.upWindow>0?("upcoming \u00b7 next "+state.upWindow+"d"):state.timing;
-    const tail=" open task"+(all.length===1?"":"s")+" \u00b7 "+who+cats+(state.timing!=="all"?" \u00b7 "+timingLabel:"");
+    const ts=timingSummary();
+    const tail=" open task"+(all.length===1?"":"s")+" \u00b7 "+who+cats+(ts?" \u00b7 "+ts:"");
     const pinCount=shown.filter(isPinned).length;
-    const overriding=pinCount&&state.timing==="upcoming";
+    const overriding=pinCount&&state.timings.length&&state.timings.indexOf("overdue")<0;
     const pinNote=pinCount?(" \u00b7 "+pinCount+" pinned"+(overriding?" (shown despite filter)":"")):"";
     meta.textContent=(state.limit?("Showing "+shown.length+" of "+all.length):("Showing all "+all.length))+tail+pinNote;
   }
   col.appendChild(meta);
+
+  // "N reviewed today · show" — only in shuffle, when some are held back
+  if(state.sort==="shuffle"&&!statViewActive()){
+    const held=reviewedInList(all).filter(r=>!isPinned(r));
+    if(held.length||state.showReviewed){
+      const bar=el("div","reviewedbar");
+      const n=reviewedInList(all).filter(r=>!isPinned(r)).length;
+      bar.appendChild(Object.assign(el("span","reviewedbar-txt"),{textContent:n+" reviewed today"+(n?" (hidden from shuffle)":"")}));
+      if(n){
+        const link=el("button","reviewedbar-link");
+        link.textContent=state.showReviewed?"hide":"show";
+        link.onclick=()=>{state.showReviewed=!state.showReviewed;render();};
+        bar.appendChild(link);
+      }
+      if(Object.keys(state.reviewed).length){
+        const clr=el("button","reviewedbar-link");clr.textContent="reset";clr.title="Bring everything back into the shuffle";
+        clr.onclick=()=>{state.reviewed={};state.showReviewed=false;persist();render();};
+        bar.appendChild(clr);
+      }
+      col.appendChild(bar);
+    }
+  }
 
   const q=el("div","queue");
   if(!shown.length){
@@ -1114,7 +1186,7 @@ function render(){
       if(state.search)addAct("Clear search \u201c"+state.search+"\u201d",()=>{state.search="";render();});
       if(state.projects.length)addAct("Clear project filter",()=>{state.projects=[];persist();render();});
       if(state.categories.length)addAct("Clear category filter",()=>{state.categories=[];persist();render();});
-      if(state.timing!=="all"&&!statViewActive())addAct("Show all timings",()=>{state.timing="all";state.upWindow=0;persist();render();});
+      if(state.timings.length&&!statViewActive())addAct("Show all timings",()=>{state.timings=[];state.upWindow=0;persist();render();});
       addAct("Clear everything",clearFilters);
       q.appendChild(acts);
     }
@@ -1138,8 +1210,16 @@ function chipFilter(container,labelText,options,selected){
   });
   container.appendChild(pp);
 }
-function filtersActive(){return state.projects.length>0||state.categories.length>0||state.timing!=="all"||!!state.statView||(state.timing==="upcoming"&&state.upWindow>0);}
-function clearFilters(){state.projects=[];state.categories=[];state.timing="all";state.upWindow=0;state.statView=null;persist();render();}
+function timingSummary(){
+  if(!state.timings.length)return "";
+  const names={overdue:"overdue",upcoming:"upcoming",ongoing:"ongoing"};
+  let parts=state.timings.map(t=>names[t]||t);
+  let txt=parts.join(" + ");
+  if(state.upWindow>0&&state.timings.indexOf("upcoming")>=0)txt+=" \u2264"+state.upWindow+"d";
+  return txt;
+}
+function filtersActive(){return state.projects.length>0||state.categories.length>0||state.timings.length>0||!!state.statView||state.upWindow>0;}
+function clearFilters(){state.projects=[];state.categories=[];state.timings=[];state.upWindow=0;state.statView=null;persist();render();}
 function controls(){
   const c=el("div","controls");
   if(filtersActive()){
@@ -1148,7 +1228,7 @@ function controls(){
     if(state.projects.length)n.push(state.projects.length+" project"+(state.projects.length===1?"":"s"));
     if(state.categories.length)n.push(state.categories.length+" categor"+(state.categories.length===1?"y":"ies"));
     if(statViewActive())n.push("\u201c"+statViewActive().label+"\u201d view");
-    if(!statViewActive()&&state.timing!=="all")n.push(state.timing==="upcoming"&&state.upWindow>0?("upcoming \u2264"+state.upWindow+"d"):state.timing);
+    if(!statViewActive()&&state.timings.length)n.push(timingSummary());
     bar.appendChild(Object.assign(el("span","clearbar-txt"),{textContent:"Filtered by "+n.join(" \u00b7 ")}));
     const link=el("button","clearlink");link.textContent="Clear filters";link.onclick=clearFilters;
     bar.appendChild(link);
@@ -1160,14 +1240,32 @@ function controls(){
   if(state.mapped.Category)chipFilter(c,"Category (none = all)",knownCategories(),state.categories);
 
   const row=el("div","ctl-row");
-  // Timing
-  const tf=el("div","field");tf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"Show"}));
-  const seg=el("div","seg");
-  [["all","All"],["overdue","Overdue"],["upcoming","Upcoming"],["ongoing","Ongoing"]].forEach(o=>{const b=el("button",state.timing===o[0]?"active":"");b.textContent=o[1];b.onclick=()=>{state.timing=o[0];persist();render();};seg.appendChild(b);});
+  // Timing — multi-select: toggle any combination. None selected = show all.
+  const tf=el("div","field");tf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"Show (tap to combine)"}));
+  const viewOn=!!statViewActive();
+  const seg=el("div","pills"+(viewOn?" overridden":""));
+  const toggleTiming=(key)=>{
+    state.statView=null;
+    const i=state.timings.indexOf(key);
+    if(i>=0)state.timings.splice(i,1);else state.timings.push(key);
+    persist();render();
+  };
+  [["overdue","Overdue"],["upcoming","Upcoming"],["ongoing","Ongoing"]].forEach(o=>{
+    const on=!viewOn&&state.timings.indexOf(o[0])>=0;
+    const b=el("button","pill"+(on?" on":""));b.textContent=o[1];
+    b.setAttribute("aria-pressed",on?"true":"false");
+    b.onclick=()=>toggleTiming(o[0]);seg.appendChild(b);
+  });
+  // "All" clears the timing selection (shows every bucket)
+  {const allOn=!viewOn&&!state.timings.length;
+   const b=el("button","pill pill-all"+(allOn?" on":""));b.textContent="All";
+   b.title="Show every timing";b.onclick=()=>{state.statView=null;state.timings=[];persist();render();};seg.appendChild(b);}
   tf.appendChild(seg);
-  if(state.timing==="upcoming"){
+  if(viewOn)tf.appendChild(Object.assign(el("div","seg-note"),{textContent:"overridden by the \u201c"+statViewActive().label+"\u201d stat \u2014 tap a timing to exit"}));
+  // window applies whenever "upcoming" is in the mix
+  if(!viewOn&&state.timings.indexOf("upcoming")>=0){
     const wrow=el("div","upwindow-row");
-    wrow.appendChild(Object.assign(el("span","upwindow-label"),{textContent:"Due within"}));
+    wrow.appendChild(Object.assign(el("span","upwindow-label"),{textContent:"Upcoming due within"}));
     const WINDOWS=[[0,"Any time"],[7,"7 days"],[14,"14 days"],[30,"30 days"],[60,"60 days"],[90,"90 days"]];
     const wsel=document.createElement("select");wsel.className="sortsel";
     WINDOWS.forEach(([v,l])=>wsel.appendChild(opt(String(v),l,state.upWindow===v)));
@@ -1180,42 +1278,32 @@ function controls(){
   // Sort
   const sf=el("div","field");sf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"Order"}));
   const sel=document.createElement("select");sel.className="sortsel";
+  if(state.mapped.DaysToComplete)sel.appendChild(opt("risk","Urgency (smart)",state.sort==="risk"));
   sel.appendChild(opt("due","Due date (soonest)",state.sort==="due"));
   sel.appendChild(opt("overdue","Most overdue first",state.sort==="overdue"));
-  if(state.mapped.DaysToComplete)sel.appendChild(opt("risk","Urgency (overdue \u203a at risk)",state.sort==="risk"));
   if(state.mapped.AssignedDate){sel.appendChild(opt("assigned-new","Assigned (newest first)",state.sort==="assigned-new"));sel.appendChild(opt("assigned-old","Assigned (oldest first)",state.sort==="assigned-old"));}
-  sel.appendChild(opt("random","Random",state.sort==="random"));
-  sel.onchange=()=>{state.sort=sel.value;persist();render();};
-  sf.appendChild(sel);row.appendChild(sf);
-
-  // Shuffle (works with any sort; only meaningful when limiting to Top N)
-  const xf=el("div","field");xf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"\u00a0"}));
-  const shrow=el("div","countrow");
-  const sh=el("button","shuffle"+(state.shuffled?" on":""));
-  sh.textContent="\u21BB Shuffle";
-  sh.title=state.limit?"Draw a different set of tasks. Critically overdue tasks stay pinned.":"Shuffle applies when limiting to Top N.";
-  sh.disabled=!state.limit;
-  sh.onclick=()=>{state.shuffled=true;state.randSeed="s"+Date.now()+"-"+Math.floor(Math.random()*1e6);state.selected.clear();persist();render();};
-  shrow.appendChild(sh);
-  if(state.shuffled){
-    const off=el("button","shuffle-off");off.textContent="\u2715";off.title="Stop shuffling \u2014 back to the top of the list";
-    off.onclick=()=>{state.shuffled=false;state.selected.clear();persist();render();};
-    shrow.appendChild(off);
+  sel.appendChild(opt("shuffle","\u21BB Shuffle (weighted)",state.sort==="shuffle"));
+  sel.onchange=()=>{state.sort=sel.value;
+    if(sel.value==="shuffle")state.randSeed="s"+Date.now()+"-"+Math.floor(Math.random()*1e6);
+    state.selected.clear();persist();render();};
+  sf.appendChild(sel);
+  // a re-roll button appears only while Shuffle is the active order
+  if(state.sort==="shuffle"){
+    const re=el("button","reroll");re.textContent="\u21BB";re.title="Re-roll \u2014 draw a different weighted set";
+    re.onclick=()=>{state.randSeed="s"+Date.now()+"-"+Math.floor(Math.random()*1e6);state.selected.clear();persist();render();};
+    sf.appendChild(re);
   }
-  xf.appendChild(shrow);row.appendChild(xf);
+  row.appendChild(sf);
 
-  // Limit toggle + count stepper
+  // How many — one stepper; stepping past 10 becomes "All" (no separate toggle)
   const cf=el("div","field");cf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"How many"}));
-  const cfrow=el("div","countrow");
-  const tseg=el("div","seg");
-  [[true,"Top N"],[false,"All"]].forEach(o=>{const b=el("button",state.limit===o[0]?"active":"");b.textContent=o[1];b.onclick=()=>{state.limit=o[0];persist();render();};tseg.appendChild(b);});
-  cfrow.appendChild(tseg);
-  const st=el("div","stepper"+(state.limit?"":" off"));
-  const minus=el("button");minus.textContent="\u2212";minus.disabled=!state.limit||state.count<=1;minus.onclick=()=>{if(state.limit&&state.count>1){state.count--;persist();render();}};
-  const nspan=el("span","n");nspan.textContent=state.count;
-  const plus=el("button");plus.textContent="+";plus.disabled=!state.limit||state.count>=10;plus.onclick=()=>{if(state.limit&&state.count<10){state.count++;persist();render();}};
-  st.append(minus,nspan,plus);cfrow.appendChild(st);
-  cf.appendChild(cfrow);row.appendChild(cf);
+  const st=el("div","stepper");
+  const minus=el("button");minus.textContent="\u2212";minus.disabled=state.limit&&state.count<=1;
+  minus.onclick=()=>{if(!state.limit){state.limit=true;state.count=10;}else if(state.count>1)state.count--;persist();render();};
+  const nspan=el("span","n");nspan.textContent=state.limit?state.count:"All";
+  const plus=el("button");plus.textContent="+";plus.disabled=!state.limit;
+  plus.onclick=()=>{if(state.count>=10){state.limit=false;}else state.count++;persist();render();};
+  st.append(minus,nspan,plus);cf.appendChild(st);row.appendChild(cf);
 
   c.appendChild(row);
   return c;
@@ -1322,7 +1410,7 @@ function taskCard(r,idx){
   const tier=overdueTier(r);
   const pinned=isPinned(r);
   const editing=state.editingRow===r.id;
-  const row=el("div","row "+kind+(expanded?" expanded":"")+(tier?" od"+tier:"")+(pinned?" pinned":"")+(isUndated(r)?" ongoing-row":"")+(state.focusIdx===idx?" kfocus":""));
+  const row=el("div","row "+kind+(expanded?" expanded":"")+(tier?" od"+tier:"")+(pinned?" pinned":"")+(isUndated(r)?" ongoing-row":"")+((state.sort==="shuffle"&&state.showReviewed&&isReviewedToday(r)&&!isPinned(r))?" reviewed-dim":"")+(state.focusIdx===idx?" kfocus":""));
   row.dataset.idx=idx;
   if(!tier)row.style.borderLeftColor=stripeColor(r,kind);
 
@@ -1352,6 +1440,9 @@ function taskCard(r,idx){
   }
   else if(t==="today")top.appendChild(Object.assign(el("span","badge today"),{textContent:"Due today"}));
   else top.appendChild(Object.assign(el("span","badge up"),{textContent:"In "+dd+" day"+(dd===1?"":"s")}));
+  if(state.sort==="shuffle"&&isReviewedToday(r)&&!isPinned(r)){
+    top.appendChild(Object.assign(el("span","badge reviewed"),{textContent:"\u2713 reviewed today"}));
+  }
   if(isAtRisk(r)){const sl=slackDays(r);
     top.appendChild(Object.assign(el("span","badge risk"),{textContent:"\u26A0 At risk"+(sl<0?(" \u00b7 "+Math.abs(sl)+"d short"):"")}));}
   top.appendChild(Object.assign(el("span","title"+(kind==="complete"?" done":"")),{textContent:(kind==="complete"?"\u2713 ":"")+(r.title||"(untitled)")}));
@@ -1586,7 +1677,7 @@ function editPanel(r){
       if(d.description!==cur){setDescription(r.id,d.description);changed=true;}
     }
 
-    if(changed)pushUndo("Edited \u201c"+(nt||r.title||"task")+"\u201d",restore);
+    if(changed){markReviewed(r.id);pushUndo("Edited \u201c"+(nt||r.title||"task")+"\u201d",restore);}
     render();
   };
   const cancel=el("button","fe-cancel");cancel.type="button";cancel.textContent="Cancel";
@@ -1716,7 +1807,7 @@ function dateEditor(r){
   const none=el("button","de-none"+(r.due?"":" on"));
   none.textContent="\u221E No due date \u2014 ongoing";
   none.title="Track this without a deadline. It will never be flagged overdue or pinned.";
-  none.onclick=()=>{state.openDateRow=null;setDue(r.id,null);render();};
+  none.onclick=()=>{state.openDateRow=null;setDue(r.id,null);markReviewed(r.id);render();};
   ed.appendChild(none);
   const acts=el("div","de-actions");
   const save=el("button","de-save");save.textContent="Save";
@@ -1725,6 +1816,7 @@ function dateEditor(r){
     // A blank date field now means "no due date" rather than a silent no-op.
     if(!dIn.value)setDue(r.id,null);
     else setDue(r.id,encodeDue(dIn.value,tIn?tIn.value:null));
+    markReviewed(r.id);
     render();
   };
   const cancel=el("button","de-cancel");cancel.textContent="Cancel";cancel.onclick=()=>{state.openDateRow=null;render();};
@@ -1747,7 +1839,7 @@ function statusControl(r,kind){
     const opts=statusOptions();
     if(!opts.length)menu.appendChild(Object.assign(el("div","empty"),{textContent:"No status values yet."}));
     opts.forEach(s=>{const it=el("button","statusitem"+(String(r.status)===s?" current":""));it.textContent=s;
-      it.onclick=()=>{state.openStatusRow=null;const restore=undoableFieldChange([r.id]);setStatus(r.id,s);
+      it.onclick=()=>{state.openStatusRow=null;const restore=undoableFieldChange([r.id]);setStatus(r.id,s);markReviewed(r.id);
         pushUndo("Set \u201c"+(r.title||"task")+"\u201d to "+s,restore);};menu.appendChild(it);});
     if(has){const clr=el("button","statusitem clear");clr.textContent="Clear status";clr.onclick=()=>{state.openStatusRow=null;setStatus(r.id,null);render();};menu.appendChild(clr);}
     wrap.appendChild(menu);
@@ -1791,16 +1883,20 @@ if(state.haveGrist){
   grist.onOptions((o)=>{o=o||{};
     if(Array.isArray(o.projects))state.projects=o.projects;
     if(Array.isArray(o.categories))state.categories=o.categories;
-    if(o.timing)state.timing=o.timing;
     if(o.sort)state.sort=o.sort;
     if(typeof o.count==="number")state.count=Math.max(1,Math.min(10,o.count));
     if(typeof o.limit==="boolean")state.limit=o.limit;
     if(o.randSeed)state.randSeed=o.randSeed;
     if(typeof o.upWindow==="number")state.upWindow=o.upWindow;
-    if(typeof o.shuffled==="boolean")state.shuffled=o.shuffled;
+    if(o.shuffled===true&&state.sort!=="shuffle")state.sort="shuffle";   // migrate old shuffle flag
+    if(state.sort==="random")state.sort="shuffle";                        // migrate old sort name
+    if(Array.isArray(o.timings))state.timings=o.timings.filter(x=>["overdue","upcoming","ongoing"].indexOf(x)>=0);
+    else if(typeof o.timing==="string"&&o.timing!=="all")state.timings=[o.timing];   // migrate old single-select
     if(typeof o.statView==="string"||o.statView===null)state.statView=o.statView||null;
     if(typeof o.headCollapsed==="boolean")state.headCollapsed=o.headCollapsed;
     if(typeof o.railOpen==="boolean")state.railOpen=o.railOpen;
+    if(o.reviewed&&typeof o.reviewed==="object")state.reviewed=o.reviewed;
+    pruneReviewed();
     render();
   });
   grist.onRecords((records,mappings)=>{ingest(records,mappings);try{processRecurrence();}catch(e){console.error("recurrence check skipped:",e);}render();if(!state.typesChecked&&state.cols.DueDate){state.typesChecked=true;detectColumnTypes();}});
