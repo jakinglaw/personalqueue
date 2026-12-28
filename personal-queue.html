@@ -1,1980 +1,743 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>My Work Queue — Grist Widget</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal To-Do — Grist Widget</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <style>
   :root {
-    --bg:#fff; --panel:#fbfbfa; --ink:#1d2b2a; --ink-soft:#5a6968; --ink-faint:#8a9695;
-    --line:#e6e8e6; --line-strong:#d3d7d4; --accent:#1a7f6b; --accent-soft:#e7f3f0;
-    --green:#1f9d57; --green-soft:#e8f6ed; --green-mid:#c4e7d1; --green-ink:#15663a;
-    --red:#c23b22; --red-soft:#fbecea; --warn:#9a6b12; --warn-soft:#fcf3e2; --today-soft:#fff5e8; --today-line:#e6b366;
-    --radius:8px; --shadow:0 1px 2px rgba(20,40,38,.06),0 6px 20px rgba(20,40,38,.07);
-    --ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
-    --display:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --bg: #ffffff; --panel: #fbfbfa; --ink: #1d2b2a; --ink-soft: #5a6968; --ink-faint: #8a9695;
+    --line: #e6e8e6; --line-strong: #d3d7d4;
+    --accent: #1a7f6b; --accent-soft: #e7f3f0;
+    --red: #b4452f; --red-soft: #fbece8; --red-line: #e6b3a8;
+    --amber: #8a5a12; --amber-soft: #fdf3e0; --amber-line: #e6d0a0;
+    --blue: #3b6fb6; --blue-soft: #e9f0fa;
+    --radius: 9px;
+    --shadow: 0 1px 2px rgba(20,40,38,.06), 0 8px 28px rgba(20,40,38,.14);
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   }
-  *{box-sizing:border-box;} html,body{margin:0;height:100%;}
-  body{font-family:var(--ui);color:var(--ink);background:var(--bg);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;}
-  #app{min-height:100vh;}
-  .wrap{padding:14px 16px 28px;max-width:940px;margin:0 auto;}
-  h1{font-family:var(--display);font-size:22px;margin:2px 0;}
-  .sub{color:var(--ink-faint);margin:0 0 12px;}
-  .notice{padding:28px;max-width:460px;margin:24px auto;text-align:center;color:var(--ink-soft);}
-  .notice h2{font-family:var(--display);color:var(--ink);}
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 14px; }
+  html { scrollbar-gutter: stable; }
+  #app { max-width: 1040px; margin: 0 auto; padding: 14px 16px 60px; }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  [hidden] { display: none !important; }
 
-  .controls{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;}
-  .clearbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;margin-bottom:10px;background:var(--accent-soft);border:1px solid #cfe5df;border-radius:7px;}
-  .clearbar-txt{font-size:12px;color:var(--accent);font-weight:500;}
-  .clearlink{border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:underline;padding:2px 4px;white-space:nowrap;}
-  .clearlink:hover{color:var(--ink);}
-  .ctl-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-faint);margin:10px 0 5px;}
-  .ctl-label:first-child{margin-top:0;}
-  .people{display:flex;flex-wrap:wrap;gap:6px;}
-  .person{font-size:12px;padding:4px 11px;border-radius:20px;border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);cursor:pointer;}
-  .person.sel{background:var(--accent);color:#fff;border-color:var(--accent);}
-  .ctl-row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;}
-  .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--radius);overflow:hidden;}
-  .seg button{border:0;background:transparent;padding:6px 12px;font:inherit;cursor:pointer;color:var(--ink-soft);border-right:1px solid var(--line-strong);}
-  .seg button:last-child{border-right:0;}
-  .seg button.active{background:var(--accent);color:#fff;}
-  .seg button:not(.active):hover{background:#eef1ef;}
-  .field .sortsel + .reroll{vertical-align:middle;}
-  select.sortsel{font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;}
-  .stepper{display:inline-flex;align-items:center;border:1px solid var(--line-strong);border-radius:var(--radius);overflow:hidden;}
-  .countrow{display:flex;gap:8px;align-items:center;}
-  .stepper.off{opacity:.4;}
-  .stepper button{border:0;background:#fff;width:30px;height:32px;font-size:16px;cursor:pointer;color:var(--ink-soft);}
-  .stepper button:hover{background:#eef1ef;} .stepper button[disabled]{opacity:.4;cursor:not-allowed;}
-  .stepper .n{min-width:30px;text-align:center;font-variant-numeric:tabular-nums;font-weight:600;}
-  .shuffle{border:1px solid var(--line-strong);background:#fff;border-radius:var(--radius);padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink-soft);}
-  .shuffle:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
-  .upwindow-row{display:flex;align-items:center;gap:7px;margin-top:7px;}
-  .upwindow-label{font-size:12px;color:var(--ink-soft);white-space:nowrap;}
-  .field{display:flex;flex-direction:column;}
+  /* ---------- header ---------- */
+  .topbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .topbar h1 { font-family: var(--display); font-size: 21px; margin: 0; font-weight: 600; }
+  .pill { font-size: 11px; color: var(--ink-faint); padding: 2px 8px; border: 1px solid var(--line); border-radius: 20px; background: #fff; white-space: nowrap; }
+  .pill.demo { font-weight: 700; letter-spacing: .04em; color: var(--amber); background: var(--amber-soft); border-color: var(--amber-line); }
+  .spacer { flex: 1; }
+  .stats { font-size: 12.5px; color: var(--ink-soft); }
+  .stats b { color: var(--ink); }
+  .stats .od { color: var(--red); font-weight: 600; }
+  .btn { border: 1px solid var(--line-strong); background: #fff; color: var(--ink-soft); border-radius: 7px; padding: 6px 12px; font-size: 12.5px; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.07); color: #fff; }
+  .btn.danger { color: var(--red); }
+  .btn.danger:hover { border-color: var(--red); background: var(--red-soft); color: var(--red); }
+  .btn.sm { padding: 3px 9px; font-size: 12px; }
 
-  .meta{color:var(--ink-faint);font-size:12px;margin:14px 2px 6px;}
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line-strong); margin-bottom: 14px; }
+  .tab { border: 0; background: transparent; padding: 8px 14px; font-size: 13.5px; color: var(--ink-soft); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab:hover { color: var(--ink); }
+  .tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 
-  /* --- stats strip --- */
-  .stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px;}
-  .stat{font:inherit;font-size:11.5px;color:var(--ink-soft);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:3px 11px;cursor:pointer;transition:transform .06s,box-shadow .12s;}
-  .stat b{color:var(--ink);font-variant-numeric:tabular-nums;}
-  .stat:hover:not(:disabled){border-color:var(--accent);box-shadow:0 1px 4px rgba(20,40,38,.10);}
-  .stat:active:not(:disabled){transform:translateY(1px);}
-  .stat:disabled{cursor:default;opacity:.55;}
-  .stat.stat-warn{background:var(--warn-soft);border-color:#e6d0a0;color:#7a5410;} .stat.stat-warn b{color:#7a5410;}
-  .stat.stat-crit{background:#fbe3de;border-color:#e8b4a8;color:#8f2c15;} .stat.stat-crit b{color:#8f2c15;}
-  /* active view */
-  .stat.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;box-shadow:0 1px 5px rgba(26,127,107,.32);}
-  .stat.on b{color:#fff;}
-  .stat.on.stat-warn{background:#9a6b12;border-color:#9a6b12;} .stat.on.stat-warn b{color:#fff;}
-  .stat.on.stat-crit{background:#8f2c15;border-color:#8f2c15;color:#fff;} .stat.on.stat-crit b{color:#fff;}
-  .stat.on::after{content:" \2715";opacity:.75;font-size:10px;}
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12.5px; color: var(--ink-soft); }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+  .stepper button { border: 0; background: #fff; width: 28px; height: 28px; font-size: 15px; color: var(--ink-soft); }
+  .stepper button:hover { background: var(--accent-soft); color: var(--accent); }
+  .stepper span { min-width: 30px; text-align: center; font-weight: 600; color: var(--ink); }
 
-  /* --- search --- */
-  .searchwrap{position:relative;margin-bottom:10px;}
-  .searchinput{width:100%;font:inherit;padding:8px 30px 8px 11px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;}
-  .searchinput:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);}
-  .searchclear{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--ink-faint);cursor:pointer;font-size:13px;padding:3px 5px;border-radius:5px;}
-  .searchclear:hover{background:#eef1ef;color:var(--ink);}
+  /* ---------- chips ---------- */
+  .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px; }
+  .chip { display: flex; align-items: flex-start; gap: 9px; padding: 8px 8px 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--cat, var(--accent)); border-radius: var(--radius); background: #fff; min-width: 0; }
+  .chip:hover { border-color: var(--line-strong); border-left-color: var(--cat, var(--accent)); box-shadow: 0 1px 6px rgba(20,40,38,.08); }
+  .chip[draggable="true"] { cursor: grab; }
+  .chip.dragging { opacity: .35; }
+  .chip .main { flex: 1; min-width: 0; }
+  .chip .desc { line-height: 1.35; overflow-wrap: anywhere; }
+  .chip .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 4px; font-size: 11.5px; }
+  .chip.done .desc { text-decoration: line-through; color: var(--ink-faint); }
+  .chip.done { background: var(--panel); }
+  .chk { flex: none; width: 20px; height: 20px; margin-top: 1px; border: 1.8px solid var(--line-strong); border-radius: 50%; background: #fff; padding: 0; display: grid; place-items: center; color: transparent; }
+  .chk:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .chk svg { width: 12px; height: 12px; }
+  .chip.done .chk { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .edit { flex: none; border: 0; background: transparent; color: var(--ink-faint); border-radius: 6px; width: 26px; height: 26px; font-size: 14px; }
+  .edit:hover { background: var(--accent-soft); color: var(--accent); }
+  .due { padding: 1px 8px; border-radius: 20px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .due.over { background: var(--red-soft); border-color: var(--red-line); color: var(--red); font-weight: 600; }
+  .due.today { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); font-weight: 600; }
+  .due.soon { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+  .due.none { background: transparent; border-style: dashed; color: var(--ink-faint); }
+  .due.done { background: transparent; border-color: transparent; color: var(--ink-faint); padding-left: 0; }
+  .cattag { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-soft); }
+  .cattag i { width: 8px; height: 8px; border-radius: 50%; background: var(--cat, var(--accent)); display: inline-block; }
 
-  /* --- bulk bar --- */
-  .bulkbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--accent);color:#fff;border-radius:8px;padding:8px 12px;margin:10px 0;
-           position:sticky;top:var(--headh,0px);z-index:44;box-shadow:0 3px 12px -4px rgba(26,127,107,.5);}
-  .bulk-count{font-size:12px;font-weight:600;white-space:nowrap;}
-  .bulk-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
-  .bulkbtn{border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:#fff;border-radius:6px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;}
-  .bulkbtn:hover{background:rgba(255,255,255,.28);}
-  .bulkbtn.bulk-danger{background:rgba(0,0,0,.18);border-color:rgba(255,255,255,.35);}
-  .bulkbtn.bulk-danger:hover{background:var(--red);border-color:var(--red);}
-  .bulkbtn.bulk-plain{background:transparent;border-color:rgba(255,255,255,.35);}
-  .bulksel{font:inherit;font-size:12px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:#fff;cursor:pointer;}
-  .bulksel option{color:var(--ink);}
+  /* ---------- view 1: category superchips ---------- */
+  .supers { display: flex; flex-direction: column; gap: 12px; }
+  .super { border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); overflow: hidden; }
+  .super > header { display: flex; align-items: center; gap: 9px; padding: 9px 12px; cursor: pointer; user-select: none; border-left: 5px solid var(--cat); background: #fff; }
+  .super > header:hover { background: #f7faf9; }
+  .super .caret { display: inline-block; transition: transform .12s; color: var(--ink-faint); font-size: 11px; width: 12px; }
+  .super.collapsed .caret { transform: rotate(-90deg); }
+  .super .name { font-weight: 650; font-size: 14.5px; }
+  .super .count { min-width: 24px; text-align: center; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 20px; background: var(--cat); color: #fff; }
+  .super .sub { font-size: 12px; color: var(--ink-faint); }
+  .super .add { margin-left: auto; border: 1px solid var(--line-strong); background: #fff; border-radius: 6px; width: 26px; height: 26px; color: var(--ink-soft); }
+  .super .add:hover { border-color: var(--accent); color: var(--accent); }
+  .super .body { padding: 10px; }
+  .super.collapsed .body { display: none; }
 
-  /* --- row checkbox --- */
-  .cbwrap{flex:none;padding-top:2px;}
-  .rowcb{cursor:pointer;width:15px;height:15px;accent-color:var(--accent);}
+  /* ---------- view 2: focus ---------- */
+  .focus { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .focus .chip { padding: 14px 12px 12px 14px; }
+  .focus .desc { font-size: 15.5px; font-family: var(--display); }
+  .focus .chk { width: 24px; height: 24px; }
 
-  /* --- graduated overdue intensity --- */
-  .row.od1{border-left-color:#e8a87c!important;background:#fff9f5;}
-  .row.od2{border-left-color:#dd7f52!important;background:#fdf0e8;}
-  .row.od3{border-left-color:var(--red)!important;background:#fbe8e3;}
-  .row.od4{border-left-color:#8f2c15!important;background:#f8ddd6;border-left-width:6px;box-shadow:inset 3px 0 0 rgba(143,44,21,.25);}
-  .row.pinned{border-color:#e0a99b;}
-  .badge.over.od1{background:#e8a87c;color:#5c3418;}
-  .badge.over.od2{background:#dd7f52;color:#fff;}
-  .badge.over.od3{background:var(--red);color:#fff;}
-  .badge.over.od4{background:#8f2c15;color:#fff;letter-spacing:.04em;font-weight:700;}
-  .badge.pin{background:#fff;color:#8f2c15;border:1px solid #e0a99b;font-weight:600;}
+  /* ---------- view 3: matrix ---------- */
+  .axis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-faint); font-weight: 600; margin-bottom: 4px; padding: 0 4px; }
+  .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .quad { border: 1.5px solid var(--line-strong); border-radius: 14px; background: var(--panel); padding: 10px; min-height: 190px; transition: background .1s, border-color .1s; }
+  .quad.over { border-color: var(--accent); background: var(--accent-soft); }
+  .quad header { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; }
+  .quad h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+  .quad .qsub { font-size: 11.5px; color: var(--ink-faint); }
+  .quad .qcount { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+  .quad .list { display: flex; flex-direction: column; gap: 7px; min-height: 120px; }
+  .quad .empty { color: var(--ink-faint); font-size: 12.5px; text-align: center; padding: 28px 8px; border: 1.5px dashed var(--line-strong); border-radius: 9px; }
+  .quad.q1 { border-top: 4px solid var(--red); } .quad.q2 { border-top: 4px solid var(--blue); }
+  .quad.q3 { border-top: 4px solid #c27a1a; } .quad.q4 { border-top: 4px solid var(--ink-faint); }
+  .hint { font-size: 12px; color: var(--ink-faint); margin: 10px 2px 0; }
+  @media (max-width: 760px) { .matrix, .axis { grid-template-columns: 1fr; } .axis { display: none; } }
 
-  /* --- days to complete / runway --- */
-  .dtc{display:block;margin-top:3px;font-size:10.5px;font-variant-numeric:tabular-nums;border:1px dashed var(--line-strong);background:#fff;color:var(--ink-soft);border-radius:5px;padding:1px 5px;cursor:pointer;white-space:nowrap;font-family:inherit;width:100%;text-align:left;}
-  .dtc:hover{border-color:var(--accent);color:var(--accent);border-style:solid;}
-  .dtc.unset{color:var(--ink-faint);opacity:.7;}
-  .dtc.atrisk{background:var(--warn-soft);border-color:#e6d0a0;border-style:solid;color:#7a5410;font-weight:600;}
-  .runway{margin-top:2px;font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:2px;}
-  .runway.ok{color:var(--ink-faint);}
-  .runway.tight{color:#7a5410;font-weight:600;}
-  .runway.short{color:var(--red);font-weight:700;}
-  .runway.over{color:var(--red);font-weight:600;}
-  .dtc-hd{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-faint);}
-  .dateeditor input[type=number]{font:inherit;padding:5px 6px;border:1px solid var(--line-strong);border-radius:6px;}
-  .badge.risk{background:var(--warn-soft);color:#7a5410;border:1px solid #e6d0a0;font-weight:600;}
+  .empty-state, .notice { padding: 46px 14px; text-align: center; color: var(--ink-faint); }
+  .notice { max-width: 520px; margin: 24px auto; color: var(--ink-soft); }
+  .notice h2 { font-family: var(--display); font-weight: 600; color: var(--ink); }
 
-  /* --- undo toast --- */
-  .toast{position:sticky;bottom:12px;display:flex;align-items:center;gap:10px;margin:14px auto 0;max-width:440px;
-         background:var(--ink);color:#fff;border-radius:9px;padding:9px 12px;box-shadow:0 4px 18px rgba(20,40,38,.28);z-index:80;}
-  .toast-txt{flex:1;font-size:12.5px;}
-  .toast-undo{border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;border-radius:6px;padding:4px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
-  .toast-undo:hover{background:rgba(255,255,255,.18);}
-  .toast-x{border:0;background:transparent;color:rgba(255,255,255,.65);cursor:pointer;font-size:12px;padding:2px 4px;}
-  .toast-x:hover{color:#fff;}
+  /* ---------- modal ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(20,32,30,.38); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 14px 14px; z-index: 50; overflow: auto; }
+  .modal { width: 100%; max-width: 460px; background: #fff; border-radius: 14px; box-shadow: var(--shadow); padding: 18px 20px 16px; }
+  .modal h2 { font-family: var(--display); margin: 0 0 12px; font-size: 19px; font-weight: 600; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .field > label, .field > .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); font-weight: 650; }
+  .modal input[type=text], .modal input[type=date], .modal select { font: inherit; font-size: 14px; padding: 8px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; width: 100%; min-width: 0; }
+  .modal input:focus, .modal select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .row input[type=date] { width: auto; flex: 0 0 auto; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .quick { display: flex; gap: 6px; margin-top: 6px; }
+  .err { color: var(--red); font-size: 12.5px; min-height: 18px; margin: -2px 0 6px; }
+  .foot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 
-  /* --- duplicate --- */
-  .dupbtn{flex:none;border:0;background:transparent;color:var(--ink-faint);font-size:14px;padding:4px 6px;cursor:pointer;border-radius:6px;opacity:.45;line-height:1;}
-  .dupbtn:hover{background:var(--accent-soft);color:var(--accent);opacity:1;}
-
-  /* --- sticky header: stats + search + filters pin together --- */
-  .stickyhead{position:sticky;top:0;z-index:45;background:var(--bg);
-              padding-top:6px;margin:0 -16px;padding-left:16px;padding-right:16px;
-              border-bottom:1px solid transparent;transition:border-color .15s,box-shadow .15s;}
-  .stickyhead.stuck{border-bottom-color:var(--line);box-shadow:0 4px 12px -6px rgba(20,40,38,.18);}
-  .stickyhead .stats{margin-top:0;}
-  .stickyhead.collapsed .searchwrap,
-  .stickyhead.collapsed .controls{display:none;}
-  .headtoggle{display:flex;justify-content:flex-end;margin:-2px 0 6px;}
-  .headtoggle button{border:0;background:transparent;color:var(--ink-faint);font:inherit;font-size:11px;cursor:pointer;padding:2px 6px;border-radius:5px;}
-  .headtoggle button:hover{background:var(--panel);color:var(--accent);}
-
-  /* --- actionable empty state --- */
-  .empty-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px;}
-
-  /* --- focus-visible (a11y) --- */
-  button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-
-  /* --- ongoing (no due date) --- */
-  .badge.ongoing{background:#eef1f4;color:#5b6b7a;border:1px solid #d5dde4;font-weight:600;}
-  .row.ongoing-row{border-left-color:#a9b6c2!important;}
-  .de-none{border:1px solid var(--line-strong);background:#fff;border-radius:6px;padding:6px 8px;cursor:pointer;font:inherit;font-size:11.5px;color:var(--ink-soft);width:100%;text-align:center;}
-  .de-none:hover{background:#eef1f4;border-color:#a9b6c2;color:#42505c;}
-  .de-none.on{background:#eef1f4;border-color:#a9b6c2;color:#42505c;font-weight:600;}
-  .nodue-lab{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-soft);text-transform:none;letter-spacing:0;min-width:0;cursor:pointer;white-space:nowrap;}
-  .nodue-lab input{cursor:pointer;accent-color:var(--accent);}
-
-  /* --- unified edit panel --- */
-  .editbtn{flex:none;border:0;background:transparent;color:var(--ink-faint);font-size:14px;padding:4px 6px;cursor:pointer;border-radius:6px;opacity:.5;line-height:1;}
-  .editbtn:hover{background:var(--accent-soft);color:var(--accent);opacity:1;}
-  .editbtn.on{background:var(--accent);color:#fff;opacity:1;}
-  .editpanel{margin-top:8px;background:#fff;border:1px solid var(--line-strong);border-radius:9px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;}
-  .ep-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
-  .ep-row label{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-faint);min-width:64px;flex:none;}
-  .ep-in{font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--line-strong);border-radius:6px;flex:1;min-width:0;background:#fff;}
-  .ep-in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);}
-  .ep-in:disabled{background:#f3f5f3;color:var(--ink-faint);}
-  .ep-sm{flex:none;width:120px;}
-  .ep-ta{flex:1 1 100%;min-height:56px;resize:vertical;}
-  .ep-add{flex:1 1 100%;margin-top:4px;}
-  .ep-hint{font-size:11px;color:var(--ink-faint);}
-  .ep-quick{display:flex;gap:4px;}
-  .ep-quick button{border:1px solid var(--line-strong);background:#f6f8f6;border-radius:20px;padding:2px 8px;font:inherit;font-size:10.5px;cursor:pointer;color:var(--ink-soft);}
-  .ep-quick button:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
-  .ep-check{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink-soft);text-transform:none;letter-spacing:0;min-width:0;cursor:pointer;white-space:nowrap;}
-  .ep-check input{cursor:pointer;accent-color:var(--accent);}
-  .ep-chips{display:flex;flex-wrap:wrap;gap:5px;flex:1;}
-  .ep-actions{display:flex;gap:6px;margin-top:2px;padding-top:8px;border-top:1px solid var(--line);}
-  .ep-actions button{border:1px solid var(--line-strong);border-radius:6px;padding:6px 16px;cursor:pointer;font:inherit;font-size:12.5px;}
-
-  /* --- filter pills (multi-select timing) --- */
-  .pills{display:flex;flex-wrap:wrap;gap:6px;}
-  .pill{font:inherit;font-size:12px;padding:5px 13px;border-radius:20px;border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);cursor:pointer;transition:transform .06s;}
-  .pill:hover{border-color:var(--accent);}
-  .pill:active{transform:translateY(1px);}
-  .pill.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
-  .pill.pill-all{border-style:dashed;}
-  .pill.pill-all.on{border-style:solid;background:var(--ink-soft);border-color:var(--ink-soft);}
-  .pills.overridden{opacity:.4;}
-
-  /* --- reviewed-today (shuffle suppression) --- */
-  .reviewedbar{display:flex;align-items:center;gap:10px;margin:2px 2px 8px;font-size:11.5px;color:var(--ink-faint);}
-  .reviewedbar-txt{font-style:italic;}
-  .reviewedbar-link{border:0;background:transparent;color:var(--accent);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:underline;padding:1px 3px;}
-  .reviewedbar-link:hover{color:var(--ink);}
-  .badge.reviewed{background:#eef3f1;color:var(--ink-faint);border:1px solid var(--line);font-weight:500;}
-  .row.reviewed-dim{opacity:.62;}
-
-  /* --- keyboard focus --- */
-  .row.kfocus{outline:2px solid var(--accent);outline-offset:1px;}
-
-  /* --- snooze --- */
-  .snoozewrap{position:relative;flex:none;}
-  .snoozebtn{border:0;background:transparent;color:var(--ink-faint);font-size:14px;padding:4px 6px;cursor:pointer;border-radius:6px;opacity:.5;line-height:1;}
-  .snoozebtn:hover{background:var(--accent-soft);color:var(--accent);opacity:1;}
-  .snoozemenu{position:absolute;top:calc(100% + 4px);right:0;z-index:60;background:#fff;border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);min-width:140px;padding:4px;}
-
-  /* --- shuffle --- */
-  .reroll{border:1px solid var(--line-strong);background:#fff;border-radius:7px;padding:6px 10px;margin-left:6px;cursor:pointer;font:inherit;color:var(--accent);}
-  .reroll:hover{background:var(--accent-soft);border-color:var(--accent);}
-  .seg.overridden{opacity:.4;pointer-events:auto;}
-  .seg.overridden button{cursor:pointer;}
-  .seg-note{font-size:10.5px;color:var(--ink-faint);margin-top:3px;font-style:italic;}
-
-  /* --- help --- */
-  .hkbtn{border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);border-radius:50%;width:26px;height:26px;font:inherit;font-weight:600;cursor:pointer;line-height:1;}
-  .hkbtn:hover{border-color:var(--accent);color:var(--accent);}
-  /* --- two-column body: list + hotkey rail --- */
-  .body{display:grid;grid-template-columns:1fr 190px;gap:16px;align-items:start;}
-  .body.railclosed{grid-template-columns:1fr 30px;}
-  .listcol{min-width:0;}
-
-  .rail{position:sticky;top:calc(var(--headh,0px) + 8px);display:flex;gap:6px;align-items:flex-start;}
-  .rail.closed{justify-content:flex-end;}
-  .railtab{flex:none;border:1px solid var(--line-strong);background:#fff;color:var(--ink-faint);border-radius:7px;
-           width:26px;height:26px;font:inherit;font-size:13px;line-height:1;cursor:pointer;padding:0;}
-  .railtab:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
-  .railbody{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;}
-  .railhd{font-family:var(--display);font-size:14px;color:var(--ink);margin-bottom:8px;}
-  .railgrp{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-faint);margin:9px 0 4px;}
-  .railgrp:first-of-type{margin-top:0;}
-  .railgrid{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;}
-  .railgrid kbd{background:#fff;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:4px;
-                padding:1px 6px;font:inherit;font-size:10.5px;font-weight:600;color:var(--ink);white-space:nowrap;text-align:center;min-width:16px;}
-  .railgrid span{font-size:11.5px;color:var(--ink-soft);line-height:1.3;}
-  .railnote{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:10.5px;color:var(--ink-faint);line-height:1.35;}
-
-  /* narrow viewports: drop the rail below the list */
-  @media (max-width:760px){
-    .body,.body.railclosed{grid-template-columns:1fr;}
-    .rail{position:static;margin-top:12px;}
-  }
-  .head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
-  .head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-  .demobadge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;background:var(--warn-soft);color:var(--warn);border:1px solid #e6d0a0;letter-spacing:.03em;white-space:nowrap;}
-  .newbtn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:var(--radius);padding:7px 14px;font:inherit;cursor:pointer;white-space:nowrap;}
-  .newbtn:hover{filter:brightness(1.05);}
-  .newform{margin-bottom:12px;}
-  .nrow{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;}
-  .nrow label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-faint);min-width:74px;}
-  .nrow span{font-size:12px;color:var(--ink-faint);}
-  .ntf{font:inherit;padding:6px 8px;border:1px solid var(--line-strong);border-radius:6px;min-width:0;flex:1;}
-  .ntf.small{flex:none;width:120px;}
-  .nform-actions{display:flex;gap:8px;margin-top:14px;}
-  .nform-actions button{border:1px solid var(--line-strong);border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit;}
-  .queue{display:flex;flex-direction:column;gap:10px;}
-  .empty{color:var(--ink-faint);font-style:italic;padding:18px;text-align:center;}
-
-  /* task cards + editors (shared look with the calendar) */
-  .row{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;border-left-width:4px;}
-  .row:hover{border-color:var(--line-strong);box-shadow:var(--shadow);}
-  .row.complete,.row.ready{background:var(--green-mid);}
-  .row.critical{background:var(--red-soft);}
-  .row .duewrap{position:relative;flex:none;}
-  .row .time{font-variant-numeric:tabular-nums;color:var(--ink-soft);font-size:12px;min-width:66px;padding:1px 3px 0 0;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer;border-radius:5px;text-decoration:underline dotted;text-decoration-color:var(--line-strong);text-underline-offset:2px;}
-  .row .time.editable:hover{color:var(--accent);text-decoration-color:var(--accent);}
-  .row .time.nodate{color:var(--warn);text-decoration-color:var(--warn);}
-  .row .time .pen{font-size:10px;margin-left:3px;opacity:.45;} .row .time.editable:hover .pen{opacity:.9;}
-  .row .main{flex:1;min-width:0;}
-  .row .topline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:3px;}
-  .row .title{font-weight:600;font-size:13.5px;word-break:break-word;}
-  .row .title.done{color:var(--green-ink);}
-  .badge{font-size:11px;padding:1px 8px;border-radius:20px;font-weight:600;}
-  .badge.over{background:var(--red);color:#fff;}
-  .badge.today{background:var(--today-soft);color:#8a5a12;border:1px solid var(--today-line);}
-  .badge.up{background:#eef3f1;color:var(--ink-soft);}
-  .asgdate{font-size:11.5px;color:var(--ink-faint);margin-top:1px;}
-  .row .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
-  .tag{font-size:11px;padding:1px 7px;border-radius:20px;background:#f0f2f0;color:var(--ink-soft);}
-  .tag.cat{color:#fff;} .tag.asg::before{content:"@";opacity:.6;margin-right:1px;}
-  .tag.proj{background:#eaf0fa;color:#3a5d92;border:1px solid #cdddf2;} .tag.proj::before{content:"\25C8";opacity:.7;margin-right:3px;}
-  .tag.recur{background:#eef3f1;color:var(--accent);border:1px solid #cfe5df;}
-  .tag.pri{border:1px solid var(--line-strong);background:#fff;font-weight:600;}
-  .tag.pri.pri-high{background:var(--red-soft);border-color:#e6b3a8;color:var(--red);}
-  .tag.pri.pri-medium{background:var(--warn-soft);border-color:#e6d0a0;color:#7a5410;}
-  .tag.pri.pri-low{background:#eef3f1;border-color:#cfe0da;color:var(--ink-soft);font-weight:500;}
-  .pchip.pri-high.sel{background:var(--red);border-color:var(--red);}
-  .pchip.pri-medium.sel{background:#b8860b;border-color:#b8860b;}
-  .pchip.pri-low.sel{background:var(--ink-soft);border-color:var(--ink-soft);}
-  .tag.editchip{background:#fff;border:1px dashed var(--line-strong);color:var(--ink-faint);cursor:pointer;} .tag.editchip:hover{color:var(--accent);border-color:var(--accent);}
-  .row .desc{font-size:12px;color:var(--ink-soft);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
-  .row .desc.full{display:block;-webkit-line-clamp:none;overflow:visible;}
-  .descmore{display:none;font-size:11px;color:var(--accent);margin-top:3px;user-select:none;}
-  .row.expanded .descmore,.row.truncated .descmore{display:inline-block;}
-  .editlink{font-size:11px;color:var(--accent);cursor:pointer;user-select:none;margin-top:4px;display:inline-block;} .editlink:hover{text-decoration:underline;}
-  .addnote{font-size:11px;color:var(--ink-faint);cursor:pointer;margin-top:5px;display:inline-block;user-select:none;} .addnote:hover{color:var(--accent);}
-
-  .statuswrap{position:relative;flex:none;margin-left:auto;}
-  .delbtn{flex:none;border:0;background:transparent;color:var(--ink-faint);font-size:15px;padding:4px 6px;cursor:pointer;border-radius:6px;line-height:1;opacity:.45;}
-  .delbtn:hover{background:var(--red-soft);color:var(--red);opacity:1;}
-  .statuspill{border:1px solid var(--line-strong);background:#fff;border-radius:20px;padding:3px 11px;font:inherit;font-size:11px;cursor:pointer;color:var(--ink-soft);white-space:nowrap;}
-  .statuspill:hover{background:#eef1ef;} .statuspill.is-complete{background:var(--green-soft);border-color:#bfe6cd;color:var(--green-ink);}
-  .statuspill .pcaret{color:var(--ink-faint);font-size:9px;margin-left:4px;}
-  .statusmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:60;background:#fff;border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);min-width:150px;padding:4px;}
-  .statusitem{display:block;width:100%;text-align:left;border:0;background:transparent;padding:6px 10px;border-radius:6px;font:inherit;cursor:pointer;color:var(--ink);} .statusitem:hover{background:#f3f5f3;} .statusitem.current{font-weight:600;color:var(--accent);} .statusitem.clear{color:var(--ink-faint);border-top:1px solid var(--line);margin-top:4px;}
-
-  .fieldedit{margin-top:6px;display:flex;flex-direction:column;gap:6px;background:#fff;border:1px solid var(--line-strong);border-radius:8px;padding:8px;}
-  .fieldedit textarea{font:inherit;min-height:64px;resize:vertical;border:1px solid var(--line-strong);border-radius:6px;padding:6px;width:100%;box-sizing:border-box;}
-  .fe-actions{display:flex;gap:6px;} .fe-actions button{border:1px solid var(--line-strong);border-radius:6px;padding:5px 12px;cursor:pointer;font:inherit;}
-  .fe-save{background:var(--accent);color:#fff;border-color:var(--accent)!important;} .fe-save:hover{filter:brightness(1.05);} .fe-cancel{background:#fff;color:var(--ink-soft);} .fe-cancel:hover{background:#eef1ef;}
-  .picker{display:flex;flex-wrap:wrap;gap:6px;} .pchip{font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid var(--line-strong);background:#fff;color:var(--ink-soft);cursor:pointer;} .pchip.sel{background:var(--accent);color:#fff;border-color:var(--accent);}
-  .padd{display:flex;gap:6px;margin-top:6px;} .padd input{flex:1;font:inherit;padding:5px 6px;border:1px solid var(--line-strong);border-radius:6px;min-width:0;} .padd button{border:1px solid var(--line-strong);background:#f6f8f6;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;}
-  .dateeditor{position:absolute;top:calc(100% + 4px);left:0;z-index:60;background:#fff;border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column;gap:6px;min-width:190px;}
-  .dateeditor input{font:inherit;padding:5px 6px;border:1px solid var(--line-strong);border-radius:6px;}
-  .de-shortcuts{display:flex;flex-wrap:wrap;gap:5px;} .de-shortcuts button{border:1px solid var(--line-strong);background:#f6f8f6;border-radius:20px;padding:3px 10px;font:inherit;font-size:11px;cursor:pointer;color:var(--ink-soft);} .de-shortcuts button:hover{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);}
-  .de-actions{display:flex;gap:6px;} .de-actions button{flex:1;border:1px solid var(--line-strong);border-radius:6px;padding:5px;cursor:pointer;font:inherit;} .de-save{background:var(--accent);color:#fff;border-color:var(--accent)!important;} .de-cancel{background:#fff;color:var(--ink-soft);}
+  /* ---------- toast ---------- */
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 80; }
+  .toast { display: flex; align-items: center; gap: 12px; background: #1d2b2a; color: #fff; padding: 9px 14px; border-radius: 9px; box-shadow: var(--shadow); font-size: 13px; max-width: 90vw; }
+  .toast.err { background: var(--red); }
+  .toast button { border: 0; background: transparent; color: #8fe0cc; font-weight: 700; padding: 0; }
+  .toast.err button { color: #fff; }
 </style>
 </head>
 <body>
-<div id="app"><div class="wrap" id="root"></div></div>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
 <script>
 "use strict";
 
-/* ===================== State ===================== */
-const state = {
-  haveGrist: typeof grist !== "undefined" && grist && grist.ready,
-  records: [], cols: {}, mapped: {},
-  dueIsDateTime: false, dueTypeFromMeta: null,
-  catMulti: false, catTypeKnown: false, asgMulti: false, asgTypeKnown: false, priIsBool: false, priTypeKnown: false,
-  choiceStatus: [], choiceCategory: [], choiceProject: [],  // canonical lists from Grist column metadata
-  typesChecked: false,
-  // queue settings (persisted)
-  projects: [], categories: [], timings: [], sort: "due", count: 5, limit: true, randSeed: "seed1", upWindow: 0,
-  search: "", railOpen: true, statView: null, headCollapsed: false,
-  reviewed: {}, showReviewed: false,   // "reviewed today" suppression (shuffle only)
-  selected: new Set(),          // bulk-action selection
-  focusIdx: -1,                 // keyboard cursor
-  // transient editor state
-  openStatusRow: null, openDateRow: null, openSnoozeRow: null, openDtcRow: null, editingRow: null,
-  expandedRows: new Set(),
-  creating: false, newDraft: null,            // "New task" form
-  undo: null, undoTimer: null,                // undo toast
-  prevComplete: {}, snapshotReady: false, spawning: new Set(), // recurrence: spawn on open->complete transition
+// Personal To-Do widget version. Bump on each change.
+// 1.0 — Initial release: category superchips, random focus list, Eisenhower matrix.
+const WIDGET_VERSION = "1.0";
+
+/* ===================== Constants & state ===================== */
+const DAY = 86400000;
+const UNCAT = "Uncategorized";
+const NEWCAT = "__new__";
+const REQUIRED = ["Description", "Category", "Due", "Done", "Urgent", "Important"];
+const FIELDS = REQUIRED.concat(["CompletedAt", "Created"]);
+const PALETTE = ["#1a7f6b", "#3b6fb6", "#b4452f", "#c27a1a", "#6a4fa0", "#2e7d9a", "#a1467a", "#5b7a2c", "#8a5a12", "#576574"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const QUADS = [
+  { cls: "q1", u: true,  i: true,  title: "Urgent & Important",         sub: "Do now" },
+  { cls: "q2", u: false, i: true,  title: "Important & Not Urgent",     sub: "Schedule it" },
+  { cls: "q3", u: true,  i: false, title: "Urgent & Not Important",     sub: "Batch or delegate" },
+  { cls: "q4", u: false, i: false, title: "Not Important & Not Urgent", sub: "Park or drop" },
+];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("todo." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("todo." + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
 };
-const COMPLETE_WORDS = new Set(["complete","completed","done","closed","resolved","finished"]);
-const CANCEL_WORDS = new Set(["cancelled","canceled","void","withdrawn","dismissed"]);
-const READY_WORDS = new Set(["ready"]);
-const NO_CAT="(No category)", NO_PROJECT="(No project)";
-const PRIORITIES=["High","Medium","Low"];              // fixed set — no additions
-const PRI_RANK={"high":0,"medium":1,"med":1,"normal":1,"low":2};
-function normPriority(v){
-  if(v===null||v===undefined||v==="")return null;
-  if(v===true)return "High"; if(v===false)return null;   // tolerate a legacy Bool column
-  const s=String(v).trim().toLowerCase();
-  if(s==="")return null;
-  if(s==="high"||s==="highest"||s==="urgent"||s==="critical"||s==="important"||s==="p0"||s==="p1"||s==="1")return "High";
-  if(s==="medium"||s==="med"||s==="normal"||s==="moderate"||s==="standard"||s==="p2"||s==="2")return "Medium";
-  if(s==="low"||s==="lowest"||s==="p3"||s==="p4"||s==="3")return "Low";
-  return null;                                            // anything else is treated as unset
-}
-function priorityRank(v){const p=normPriority(v);return p===null?Infinity:PRI_RANK[p.toLowerCase()];}
-const CAT_COLORS=["#1a7f6b","#3a6ea5","#b4452f","#8a5a9c","#a8762a","#2f7d8a","#7a8c2e","#9c4f6b","#4a5d8a","#6b8e23"];
-const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 
-/* ===================== Helpers ===================== */
-function el(t,c){const e=document.createElement(t);if(c)e.className=c;return e;}
-function opt(v,l,s){const o=document.createElement("option");o.value=v;o.textContent=l;if(s)o.selected=true;return o;}
-function pad2(n){return String(n).padStart(2,"0");} function pad4(n){return String(n).padStart(4,"0");}
-function iso(d){return pad4(d.getFullYear())+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
-function fmtTime(h,m){const ap=h>=12?"PM":"AM";let hh=h%12;if(hh===0)hh=12;return hh+":"+pad2(m)+" "+ap;}
-function fmtShortDate(due){let s=MONTHS[due.mo].slice(0,3)+" "+due.d;if(due.y!==(new Date()).getFullYear())s+=", "+due.y;return s;}
-function parseDue(v){
-  if(v instanceof Date)v=v.getTime()/1000;
-  else if(typeof v==="string"&&v.trim()!==""&&!isNaN(Number(v)))v=Number(v);
-  if(typeof v!=="number"||!isFinite(v))return null;
-  const hasTime=(v%86400!==0);const d=new Date(v*1000);
-  if(hasTime){const h=d.getHours(),m=d.getMinutes();return{y:d.getFullYear(),mo:d.getMonth(),d:d.getDate(),minuteOfDay:h*60+m,timed:true,timeStr:(h===0&&m===0)?null:fmtTime(h,m),raw:v};}
-  return{y:d.getUTCFullYear(),mo:d.getUTCMonth(),d:d.getUTCDate(),minuteOfDay:-1,timed:false,timeStr:null,raw:v};
-}
-function toList(v){if(v===null||v===undefined||v==="")return[];if(Array.isArray(v)){const items=v[0]==="L"?v.slice(1):v;return items.filter(x=>x!==null&&x!=="").map(String);}return[String(v)];}
-function catColor(label){let h=0;for(let i=0;i<label.length;i++)h=(h*31+label.charCodeAt(i))>>>0;return CAT_COLORS[h%CAT_COLORS.length];}
-function uniqSorted(a){return Array.from(new Set(a)).sort((x,y)=>x.localeCompare(y));}
+const state = {
+  haveGrist: typeof grist !== "undefined" && !!grist && !!grist.ready,
+  demo: false,
+  loaded: false,
+  rows: [],
+  lastRecords: null,
+  mappings: {}, cols: {}, mapped: {},
+  tableId: null,
+  choices: [],            // category names defined on the Grist Choice column, in order
+  choiceColors: {},       // name -> fill color from the Choice column
+  catMeta: null,          // { type, wo } for the Category column
+  metaKey: null,
+  view: store.get("view", "categories"),
+  collapsed: new Set(store.get("collapsed", [])),
+  focusN: store.get("focusN", 5),
+  focusIds: [],
+  lastCat: store.get("lastCat", ""),
+  completedLocal: {},     // id -> ms, completions made in this session (fallback when CompletedAt isn't mapped)
+  editor: null,
+  dragId: null,
+  renderPending: false,
+  toast: null,
+  toastTimer: null,
+};
 
-function recCats(r){const l=toList(r.category);return l.length?l:[NO_CAT];}
-function recProj(r){const l=toList(r.project);return l.length?l:[NO_PROJECT];}
-function ymd(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate());}
-function addCalendarDays(d,n){const x=ymd(d);x.setDate(x.getDate()+n);return x;}
-function parseRecurDays(v){
-  if(v===null||v===undefined)return null;
-  if(typeof v==="number")return (isFinite(v)&&v>=1)?Math.round(v):null;
-  const m=String(v).match(/(\d+)/);if(!m)return null;const n=parseInt(m[1],10);return (n>=1)?n:null;
+/* ===================== Small helpers ===================== */
+function esc(s) { return String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function pad2(n) { return String(n).padStart(2, "0"); }
+function todayStart() { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(); }
+function isoOffset(n) { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+function isoOfDue(dt) { return dt.y + "-" + pad2(dt.mo + 1) + "-" + pad2(dt.d); }
+function encodeDate(iso) { const p = iso.split("-").map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 1000; }
+function trunc(s, n) { s = String(s); return s.length > (n || 42) ? s.slice(0, (n || 42) - 1) + "\u2026" : s; }
+function fmtDate(dt) { return MONTHS[dt.mo] + " " + dt.d + (dt.y !== new Date().getFullYear() ? ", " + dt.y : ""); }
+function agoText(ms) {
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  if (m < 1) return "just now";
+  if (m < 60) return m + "m ago";
+  const h = Math.round(m / 60);
+  return h < 24 ? h + "h ago" : "yesterday";
 }
-function fmtRecurDays(n){return "every "+n+" day"+(n===1?"":"s");}
-function statusStr(r){return (r.status===null||r.status===undefined)?"":String(r.status).trim().toLowerCase();}
-function isComplete(r){return state.mapped.Status&&COMPLETE_WORDS.has(statusStr(r));}
-function isReady(r){return state.mapped.Status&&READY_WORDS.has(statusStr(r));}
-function isCancelled(r){return state.mapped.Status&&CANCEL_WORDS.has(statusStr(r));}
-function isImportant(v){return normPriority(v)==="High";}
-function isCritical(r){if(state.mapped.Priority&&isImportant(r.priority))return true;return false;}
-function classify(r){if(isComplete(r))return "complete";if(isReady(r))return "ready";if(isCritical(r))return "critical";return "normal";}
-function stripeColor(r,kind){
-  if(kind==="complete"||kind==="ready")return "var(--green)";
-  if(kind==="critical")return "var(--red)";
-  const cats=recCats(r);return (state.mapped.Category&&cats[0]!==NO_CAT)?catColor(cats[0]):"var(--accent)";
+// Grist Date = seconds at UTC midnight. Blank / invalid -> null (a task with no due date).
+function parseDue(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const v = Number(raw);
+  if (!isFinite(v)) return null;
+  const d = new Date(v * 1000);
+  const y = d.getUTCFullYear(), mo = d.getUTCMonth(), day = d.getUTCDate();
+  return { y: y, mo: mo, d: day, ts: new Date(y, mo, day).getTime() };
 }
+function hashColor(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETTE[Math.abs(h) % PALETTE.length]; }
+function catColor(name) {
+  const c = state.choiceColors[name];
+  return (c && c.toLowerCase() !== "#ffffff") ? c : hashColor(name);
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function errMsg(e) { return String((e && e.message) || e || ""); }
 
-/* timing */
-function todayN(){const d=new Date();return d.getFullYear()*10000+d.getMonth()*100+d.getDate();}
-function dueN(due){return due.y*10000+due.mo*100+due.d;}
-/* ---- Undated tasks ----
-   A task with no due date is an ONGOING task: something to track, but never
-   something that should pull attention away from a real deadline. It is never
-   overdue, never pinned, never "at risk", and carries the lowest possible
-   selection weight. It has no timing classification at all. */
-function isUndated(r){return !r.due;}
-function todayDue(){const n=new Date();return{y:n.getFullYear(),mo:n.getMonth(),d:n.getDate(),minuteOfDay:-1,timed:false,timeStr:null,raw:null};}
-function timingOf(r){
-  if(isUndated(r))return "ongoing";                 // its own bucket, not "today"
-  const t=todayN(),v=dueN(r.due);
-  if(v<t)return "overdue";
-  if(v===t)return "today";
-  return "upcoming";
-}
-/* Days until due. null for undated tasks — there is nothing to count down to. */
-function daysDiff(r){
-  if(isUndated(r))return null;
-  const due=r.due;
-  const a=new Date(due.y,due.mo,due.d);const n=new Date();
-  const b=new Date(n.getFullYear(),n.getMonth(),n.getDate());
-  return Math.round((a-b)/86400000);
-}
-
-/* ===================== Grist read ===================== */
-function pick(rec,m,k){const real=m?m[k]:null;if(real===undefined||real===null)return undefined;if(Array.isArray(real))return real.map(c=>rec[c]);return rec[real];}
-function ingest(records,mappings){
-  mappings=mappings||{};
-  state.cols={DueDate:mappings.DueDate||null,Title:mappings.Title||null,Project:mappings.Project||null,AssignedDate:mappings.AssignedDate||null,
-    Category:mappings.Category||null,Priority:mappings.Priority||null,Status:mappings.Status||null,Description:mappings.Description||null,Recurrence:mappings.Recurrence||null,DaysToComplete:mappings.DaysToComplete||null,CompletedDate:mappings.CompletedDate||null};
-  state.mapped={};Object.keys(state.cols).forEach(k=>state.mapped[k]=!!state.cols[k]);
-  const out=[];let anyTimed=false,anyCatList=false,anyPriBool=false;
-  (records||[]).forEach(rec=>{
-    const due=parseDue(pick(rec,mappings,"DueDate"));
-    const asgRaw=state.mapped.AssignedDate?pick(rec,mappings,"AssignedDate"):undefined;
-    const asgDate=parseDue(asgRaw);
-    const dv=pick(rec,mappings,"DueDate");
-    if(typeof dv==="number"&&dv%86400!==0)anyTimed=true;
-    if(state.mapped.Category&&Array.isArray(pick(rec,mappings,"Category")))anyCatList=true;
-    out.push({id:rec.id,due:due,
-      assignedRaw:(typeof asgRaw==="number")?asgRaw:(asgDate?asgDate.raw:null),assignedDate:asgDate,
-      title:pick(rec,mappings,"Title"),
-      project:state.mapped.Project?pick(rec,mappings,"Project"):null,
-      category:state.mapped.Category?pick(rec,mappings,"Category"):null,
-      priority:state.mapped.Priority?pick(rec,mappings,"Priority"):null,
-      status:state.mapped.Status?pick(rec,mappings,"Status"):null,
-      description:state.mapped.Description?pick(rec,mappings,"Description"):null,
-      recurrence:state.mapped.Recurrence?pick(rec,mappings,"Recurrence"):null,
-      daysToComplete:state.mapped.DaysToComplete?pick(rec,mappings,"DaysToComplete"):null,
-      completedDate:state.mapped.CompletedDate?parseDue(pick(rec,mappings,"CompletedDate")):null});
-  });
-  state.records=out;
-  if(state.dueTypeFromMeta===null)state.dueIsDateTime=out.some(r=>r.due&&r.due.timed);
-  if(!state.catTypeKnown)state.catMulti=anyCatList;
-  if(!state.priTypeKnown)state.priIsBool=anyPriBool;
-}
-async function detectColumnTypes(){
-  try{
-    const tableId=await grist.selectedTable.getTableId();
-    const tables=await grist.docApi.fetchTable("_grist_Tables");let ref=null;
-    for(let i=0;i<tables.id.length;i++)if(tables.tableId[i]===tableId){ref=tables.id[i];break;}
-    const cols=await grist.docApi.fetchTable("_grist_Tables_column");
-    const typeOf=(colId)=>{if(!colId)return null;for(let i=0;i<cols.id.length;i++)if(cols.colId[i]===colId&&(ref===null||cols.parentId[i]===ref))return String(cols.type[i]||"");return null;};
-    const choicesOf=(colId)=>{
-      if(!colId)return[];
-      for(let i=0;i<cols.id.length;i++){
-        if(cols.colId[i]===colId&&(ref===null||cols.parentId[i]===ref)){
-          try{const wo=JSON.parse(cols.widgetOptions[i]||"{}");if(Array.isArray(wo.choices)&&wo.choices.length)return wo.choices.map(String);}catch(e){}
-          break;
-        }
-      }
-      return[];
+/* ===================== Ingest ===================== */
+function ingest(records, mappings) {
+  state.lastRecords = records;
+  state.mappings = mappings || {};
+  FIELDS.forEach(n => { state.cols[n] = state.mappings[n] || null; state.mapped[n] = !!state.mappings[n]; });
+  const rows = [];
+  for (const rec of (records || [])) {
+    // Grist hands records over keyed by the widget's column names; fall back to the real column id.
+    const get = (n) => {
+      if (!state.mapped[n]) return undefined;
+      if (n in rec) return rec[n];
+      const c = state.cols[n];
+      return (c in rec) ? rec[c] : undefined;
     };
-    const isList=t=>t.indexOf("ChoiceList")===0||t.indexOf("RefList")===0;
-    const dt=typeOf(state.cols.DueDate);if(dt!==null){state.dueTypeFromMeta=dt.indexOf("DateTime")===0;state.dueIsDateTime=state.dueTypeFromMeta;}
-    const ct=typeOf(state.cols.Category);if(ct!==null){state.catMulti=isList(ct);state.catTypeKnown=true;}
-    // pull canonical choice lists
-    const sc=choicesOf(state.cols.Status);if(sc.length)state.choiceStatus=sc;
-    const cc=choicesOf(state.cols.Category);if(cc.length)state.choiceCategory=cc;
-    const pc=choicesOf(state.cols.Project);if(pc.length)state.choiceProject=pc;
-    render();
-  }catch(e){}
-}
-
-/* ===================== Grist write ===================== */
-function selectInGrist(rowId){try{grist.setCursorPos({rowId});}catch(e){}}
-
-/* ---- "Reviewed today" suppression (shuffle only) ----
-   When you deliberately touch a task (edit, snooze, push its date, change status,
-   etc.), it is stamped with today's date. While shuffling, a task stamped today is
-   held back so shuffle keeps surfacing things you HAVEN'T looked at yet. Stamps are
-   keyed to the calendar day, so everything reappears tomorrow. A "show" toggle
-   reveals them on demand within the day. */
-function todayStamp(){const d=new Date();return pad4(d.getFullYear())+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
-function pruneReviewed(){
-  const t=todayStamp();let changed=false;
-  Object.keys(state.reviewed).forEach(id=>{if(state.reviewed[id]!==t){delete state.reviewed[id];changed=true;}});
-  return changed;
-}
-function markReviewed(id){
-  if(id===undefined||id===null)return;
-  pruneReviewed();
-  state.reviewed[String(id)]=todayStamp();
-  persist();
-}
-function isReviewedToday(r){return state.reviewed[String(r.id)]===todayStamp();}
-function reviewedInList(list){pruneReviewed();return list.filter(isReviewedToday);}
-
-async function writeField(rowId,colId,value,label){
-  if(!colId)return;const fields={};fields[colId]=value;
-  try{await grist.selectedTable.update({id:rowId,fields:fields});}
-  catch(e){try{const tid=await grist.selectedTable.getTableId();await grist.docApi.applyUserActions([["UpdateRecord",tid,rowId,fields]]);}
-  catch(e2){console.error(e2);alert("Could not update "+label+". The widget needs full (read & write) access.");}}
-}
-function encodeMulti(arr,multi){if(!arr||!arr.length)return null;return multi?["L"].concat(arr):arr[0];}
-function encodeDue(dateStr,timeStr){const p=dateStr.split("-").map(Number);const Y=p[0],M=p[1],D=p[2];
-  if(state.dueIsDateTime){let h=9,mi=0;if(timeStr){const t=timeStr.split(":").map(Number);h=t[0];mi=t[1];}return new Date(Y,M-1,D,h,mi,0,0).getTime()/1000;}
-  return Date.UTC(Y,M-1,D)/1000;}
-function setStatus(id,v){if(state.mapped.Status)writeField(id,state.cols.Status,v,"status");}
-function setDue(id,ts){if(state.mapped.DueDate)writeField(id,state.cols.DueDate,ts,"due date");}
-function setDescription(id,t){if(state.mapped.Description)writeField(id,state.cols.Description,(t&&t.trim()!=="")?t:null,"description");}
-function setProject(id,arr){if(state.mapped.Project)writeField(id,state.cols.Project,(arr&&arr.length)?arr[0]:null,"project");}
-function setTitle(id,v){if(state.cols.Title&&v&&v.trim())writeField(id,state.cols.Title,v.trim(),"title");}
-function setDaysToComplete(id,n){if(state.mapped.DaysToComplete)writeField(id,state.cols.DaysToComplete,(typeof n==="number"&&n>=0)?n:null,"days to complete");}
-function setRecurrence(id,n){if(state.mapped.Recurrence)writeField(id,state.cols.Recurrence,(typeof n==="number"&&n>=1)?n:null,"recurrence");}
-function setCategory(id,arr){if(state.mapped.Category)writeField(id,state.cols.Category,encodeMulti(arr,state.catMulti),"category");}
-function setPriority(id,v){if(!state.mapped.Priority)return;writeField(id,state.cols.Priority,(v&&PRIORITIES.indexOf(v)>=0)?v:null,"priority");}
-
-function persist(){if(!state.haveGrist)return;try{grist.setOptions({projects:state.projects,categories:state.categories,timings:state.timings,sort:state.sort,count:state.count,limit:state.limit,randSeed:state.randSeed,upWindow:state.upWindow,statView:state.statView,headCollapsed:state.headCollapsed,railOpen:state.railOpen,reviewed:state.reviewed});}catch(e){}}
-
-function encodeDateObj(d){if(state.dueIsDateTime)return new Date(d.getFullYear(),d.getMonth(),d.getDate(),0,0,0,0).getTime()/1000;return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000;}
-async function createTask(fields){
-  try{return await grist.selectedTable.create({fields:fields});}
-  catch(e){try{const tid=await grist.selectedTable.getTableId();return await grist.docApi.applyUserActions([["AddRecord",tid,null,fields]]);}
-  catch(e2){console.error(e2);alert("Could not create the task. The widget needs full (read & write) access.");}}
-}
-/* Recurrence: only when a task transitions open -> complete, spawn one identical task N days out. */
-function processRecurrence(){
-  if(!state.haveGrist){return;}
-  const ready=state.snapshotReady, canSpawn=state.mapped.Recurrence&&state.mapped.DueDate&&state.mapped.Status;
-  const today=new Date();
-  if(ready&&canSpawn){
-    state.records.forEach(r=>{
-      const days=parseRecurDays(r.recurrence);
-      if(!days)return;
-      const doneNow=isComplete(r);
-      const wasOpen=state.prevComplete[r.id]===false;   // was explicitly open last we saw it
-      if(doneNow&&wasOpen&&!state.spawning.has(r.id)){
-        state.spawning.add(r.id);
-        const fields={};
-        fields[state.cols.DueDate]=encodeDateObj(addCalendarDays(today,days));
-        if(state.cols.Title)fields[state.cols.Title]=r.title;
-        if(state.cols.Project&&r.project!==null&&r.project!==undefined)fields[state.cols.Project]=r.project;
-        if(state.cols.Category&&r.category!==null&&r.category!==undefined)fields[state.cols.Category]=r.category;
-        if(state.cols.Priority&&r.priority!==null&&r.priority!==undefined)fields[state.cols.Priority]=r.priority;
-        if(state.cols.Description&&r.description!==null&&r.description!==undefined)fields[state.cols.Description]=r.description;
-        if(state.cols.Recurrence)fields[state.cols.Recurrence]=days;                 // carry recurrence forward
-        if(state.cols.DaysToComplete&&r.daysToComplete!==null&&r.daysToComplete!==undefined)fields[state.cols.DaysToComplete]=r.daysToComplete;
-        if(state.cols.AssignedDate)fields[state.cols.AssignedDate]=encodeDateObj(today);
-        // Status intentionally omitted -> the new task starts active
-        Promise.resolve(createTask(fields)).catch(()=>{}).then(()=>{state.spawning.delete(r.id);});
-      }
+    const desc = String(get("Description") === null || get("Description") === undefined ? "" : get("Description")).trim();
+    if (!desc) continue;                                    // skip Grist's blank rows
+    let cat = get("Category");
+    if (Array.isArray(cat)) cat = cat[0] === "L" ? cat[1] : cat[0];
+    cat = String(cat === null || cat === undefined ? "" : cat).trim() || UNCAT;
+    const ca = Number(get("CompletedAt"));
+    const cr = Number(get("Created"));
+    rows.push({
+      id: rec.id, desc: desc, cat: cat,
+      due: parseDue(get("Due")),
+      done: get("Done") === true,
+      urgent: get("Urgent") === true,
+      important: get("Important") === true,
+      completedAt: isFinite(ca) && ca > 0 ? ca * 1000 : null,
+      created: isFinite(cr) && cr > 0 ? cr * 1000 : 0,
     });
   }
-  // Stamp CompletedDate on any task that just transitioned open -> complete,
-  // and clear it if a task is re-opened. Independent of recurrence.
-  if(ready&&state.mapped.CompletedDate&&state.mapped.Status){
-    const today=new Date();
-    state.records.forEach(r=>{
-      const doneNow=isComplete(r);
-      const wasOpen=state.prevComplete[r.id]===false;
-      const wasDone=state.prevComplete[r.id]===true;
-      if(doneNow&&wasOpen&&!r.completedDate){
-        writeField(r.id,state.cols.CompletedDate,encodeDateObj(today),"completed date");
-      }else if(!doneNow&&wasDone&&r.completedDate){
-        writeField(r.id,state.cols.CompletedDate,null,"completed date");
-      }
-    });
-  }
-  // refresh snapshot of which tasks are complete (used to detect the next transition)
-  const snap={};state.records.forEach(r=>{snap[r.id]=isComplete(r);});
-  state.prevComplete=snap;state.snapshotReady=true;
+  state.rows = rows;
 }
+function resync() { if (state.lastRecords) { ingest(state.lastRecords, state.mappings); render(); } }
 
-/* ===================== Queue logic ===================== */
-function isDoneOrCancelled(r){return isComplete(r)||isCancelled(r);}
-function matchesSearch(r){
-  const q=(state.search||"").trim().toLowerCase();
-  if(!q)return true;
-  const hay=[r.title,r.description,toList(r.project).join(" "),toList(r.category).join(" ")].filter(v=>v!==null&&v!==undefined).join(" ").toLowerCase();
-  return q.split(/\s+/).every(term=>hay.indexOf(term)>=0);
-}
-function eligible(r){
-  const view=statViewActive();
-  // Category / project / search always apply, in every view.
-  if(!matchesSearch(r))return false;
-  if(state.projects.length){const p=recProj(r);if(!p.some(x=>state.projects.indexOf(x)>=0))return false;}
-  if(state.categories.length){const c=recCats(r);if(!c.some(x=>state.categories.indexOf(x)>=0))return false;}
-  if(view)return view.match(r);          // a stat view replaces the done/timing rules
-  if(isDoneOrCancelled(r))return false;
-  // A critically overdue task is never hidden by a timing filter. Pinning is absolute.
-  if(isPinned(r))return true;
-  const t=timingOf(r);                                 // "overdue" | "today" | "upcoming" | "ongoing"
-  const sel=state.timings;                             // [] = no timing filter (show all)
-  if(sel.length){
-    // "today" counts as upcoming for filtering purposes (it hasn't passed yet).
-    const bucket=(t==="today")?"upcoming":t;
-    if(sel.indexOf(bucket)<0)return false;
-  }
-  // The "due within N days" window applies to dated tasks that aren't overdue.
-  if(state.upWindow>0&&(t==="upcoming"||t==="today")){
-    const d=daysDiff(r);                               // not null: t is today/upcoming
-    if(d>state.upWindow)return false;
-  }
-  return true;
-}
-function hashf(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0)/4294967296;}
-function randKey(id){return hashf(state.randSeed+":"+id);}
-
-/* ---- Overdue intensity (graduated) ----
-   tier 0 = not overdue; 1 = 1-6d; 2 = 7-29d; 3 = 30-59d (severe);
-   4 = 60d+ (critical -> PINNED, always shown, never shuffled out). */
-/* ---- Days to complete / at-risk model ----
-   A task is AT RISK when the work it needs (daysToComplete) is >= the days
-   remaining before its deadline: you cannot finish it in the time left.
-   Urgency bands, highest preference first:
-     3 = overdue (incl. critical/pinned)
-     2 = at risk  (daysToComplete >= days remaining)
-     1 = comfortable (enough runway, or no real deadline) */
-function daysToComplete(r){
-  const v=r.daysToComplete;
-  if(v===null||v===undefined||v==="")return null;
-  const n=Number(v);
-  return (isFinite(n)&&n>=0)?n:null;
-}
-function hasRealDeadline(r){return !!r.due;}          // no due date -> no runway pressure
-function daysRemaining(r){return daysDiff(r);}        // null when undated; negative once overdue
-function isAtRisk(r){
-  const need=daysToComplete(r);
-  if(need===null)return false;
-  if(!hasRealDeadline(r))return false;                // undated: no deadline to be at risk against
-  const left=daysRemaining(r);
-  if(left<0)return false;                             // already overdue -> handled by band 3
-  return need>=left;                                  // cannot finish in the time left
-}
-/* Urgency bands, highest first:
-     3 = overdue     2 = at risk     1 = comfortable (has a deadline, has runway)
-     0 = ongoing     (no due date — tracked, but never allowed to compete) */
-function urgencyBand(r){
-  if(isUndated(r))return 0;
-  if(timingOf(r)==="overdue")return 3;
-  if(isAtRisk(r))return 2;
-  return 1;
-}
-/* Slack: days of runway left after the work is done. Negative = short by that many days. */
-function slackDays(r){
-  const need=daysToComplete(r);
-  if(need===null||!hasRealDeadline(r))return null;
-  return daysRemaining(r)-need;
-}
-
-const PIN_TIER=4;
-function overdueDays(r){
-  if(isUndated(r))return 0;                           // undated is never overdue
-  const d=daysDiff(r);
-  return (d!==null&&d<0)?Math.abs(d):0;
-}
-function overdueTier(r){
-  if(isUndated(r))return 0;
-  const d=overdueDays(r);
-  if(d<=0)return 0;
-  if(d<7)return 1;
-  if(d<30)return 2;
-  if(d<60)return 3;
-  return 4;
-}
-function isPinned(r){return !isUndated(r)&&overdueTier(r)>=PIN_TIER;}
-/* Selection weight: higher = likelier to surface in a shuffle.
-   Band dominates (overdue > at-risk > comfortable > ongoing). An undated task
-   carries the floor weight: it stays visible, but never outranks real work. */
-function shuffleWeight(r){
-  const band=urgencyBand(r);
-  let w;
-  if(band===0){
-    return 0.25;                                 // ongoing: floor. Priority does NOT boost it.
-  }else if(band===3){
-    w=[0,8,14,22,40][overdueTier(r)];            // overdue: escalates with depth
-  }else if(band===2){
-    const s=slackDays(r);                        // 0 or negative
-    const shortBy=(s===null)?0:Math.max(0,-s);
-    w=4+Math.min(shortBy,10)*0.4;                // 4.0 -> 8.0 as it falls further behind
-  }else{
-    w=1;
-  }
-  if(isImportant(r.priority))w*=1.6;            // High priority leans in
-  return w;
-}
-/* Weighted, seeded, without-replacement pick of n items. Pinned items always included first. */
-function weightedPick(list,n,seed){
-  const pinned=list.filter(isPinned);
-  const rest=list.filter(r=>!isPinned(r));
-  const out=pinned.slice(0,n);                 // pinned never shuffle out
-  let remaining=n-out.length;
-  if(remaining<=0)return out;
-  const pool=rest.map(r=>({r:r,w:shuffleWeight(r)}));
-  while(remaining>0&&pool.length){
-    let total=0;for(const p of pool)total+=p.w;
-    // seeded draw, varied per pick index
-    const roll=hashf(seed+":"+remaining+":"+pool.length)*total;
-    let acc=0,idx=0;
-    for(let i=0;i<pool.length;i++){acc+=pool[i].w;if(roll<=acc){idx=i;break;}idx=i;}
-    out.push(pool[idx].r);
-    pool.splice(idx,1);
-    remaining--;
-  }
+function usedCategories() { return Array.from(new Set(state.rows.map(r => r.cat))); }
+// Every category a task can be filed under: the Choice column's list, then anything else in use.
+function allCategoryNames() {
+  const out = state.choices.slice();
+  usedCategories().filter(c => c !== UNCAT).sort((a, b) => a.localeCompare(b)).forEach(c => { if (out.indexOf(c) < 0) out.push(c); });
   return out;
 }
-function assignedVal(r){return (typeof r.assignedRaw==="number")?r.assignedRaw:-Infinity;}
-/* Sort key for due date. Undated tasks sort to the very end — they have no
-   deadline to be ordered by, and shouldn't sit above dated work. */
-function dueSortKey(r){return isUndated(r)?Infinity:dueN(r.due);}
-function sortQueue(list){
-  const arr=list.slice();
-  if(state.sort==="due")arr.sort((a,b)=>dueSortKey(a)-dueSortKey(b)||String(a.title).localeCompare(String(b.title)));
-  else if(state.sort==="assigned-new")arr.sort((a,b)=>assignedVal(b)-assignedVal(a));
-  else if(state.sort==="assigned-old")arr.sort((a,b)=>{const av=assignedVal(a),bv=assignedVal(b);return (av===-Infinity?Infinity:av)-(bv===-Infinity?Infinity:bv);});
-  else if(state.sort==="overdue")arr.sort((a,b)=>overdueTier(b)-overdueTier(a)||overdueDays(b)-overdueDays(a)||dueSortKey(a)-dueSortKey(b));
-  else if(state.sort==="risk")arr.sort((a,b)=>urgencyBand(b)-urgencyBand(a)||shuffleWeight(b)-shuffleWeight(a)||dueSortKey(a)-dueSortKey(b));
-  else if(state.sort==="shuffle")arr.sort((a,b)=>randKey(a.id)-randKey(b.id));
-  return arr;
+function cmpDue(a, b) {
+  const da = a.due ? a.due.ts : Infinity, db = b.due ? b.due.ts : Infinity;
+  if (da !== db) return da < db ? -1 : 1;                   // overdue first, no-due last
+  return (a.created - b.created) || (a.id - b.id);
 }
-/* All eligible tasks, in display order. */
-function queueList(){return sortQueue(state.records.filter(eligible));}
-/* Which tasks are actually shown: when shuffled, a weighted pick (pinned always in);
-   otherwise the first N of the sorted list. Sort always governs display order. */
-function shownList(all){
-  if(statViewActive())return all;        // a stat view shows every matching task
-  // In shuffle, hold back tasks already reviewed/edited today (unless revealing).
-  let pool=all;
-  if(state.sort==="shuffle"&&!state.showReviewed){
-    pruneReviewed();
-    // A critically overdue task is never suppressed, even if reviewed — pinning wins.
-    pool=all.filter(r=>isPinned(r)||!isReviewedToday(r));
-  }
-  if(!state.limit)return pool;
-  if(state.sort==="shuffle"){
-    // weighted random pick of N; pinned tasks always included (handled in weightedPick)
-    const picked=weightedPick(pool,state.count,state.randSeed);
-    const ids=new Set(picked.map(r=>r.id));
-    return pool.filter(r=>ids.has(r.id));   // keep display order
-  }
-  // otherwise: top N, but pinned (critically overdue) tasks are never hidden
-  const head=pool.slice(0,state.count);
-  const ids=new Set(head.map(r=>r.id));
-  const missedPins=pool.filter(r=>isPinned(r)&&!ids.has(r.id));
-  if(!missedPins.length)return head;
-  const merged=new Set(head.concat(missedPins).map(r=>r.id));
-  return pool.filter(r=>merged.has(r.id));
+function completedMs(r) { return r.completedAt || state.completedLocal[r.id] || null; }
+// View 1 shows open tasks plus anything finished in the last 24 hours.
+function visibleInBasic(r) {
+  if (!r.done) return true;
+  const t = completedMs(r);
+  return t !== null && (Date.now() - t) < DAY;
 }
 
-/* ---- Stats strip (utility 6) ---- */
-/* Sticky-header shadow: only show the divider once the page is actually scrolled. */
-function attachStickyWatch(){
-  if(state._stickyWatch)return;
-  state._stickyWatch=true;
-  const onScroll=()=>{
-    const h=document.getElementById("stickyhead");
-    if(!h)return;
-    // In Grist the widget is an iframe; the scroll container may be the window,
-    // the document element, or #app. Take whichever reports movement.
-    const app=document.getElementById("app");
-    const y=Math.max(
-      window.scrollY||0,
-      document.documentElement?document.documentElement.scrollTop||0:0,
-      document.body?document.body.scrollTop||0:0,
-      app?app.scrollTop||0:0
-    );
-    h.classList.toggle("stuck",y>2);
-  };
-  window.addEventListener("scroll",onScroll,{passive:true});
-  const app=document.getElementById("app");
-  if(app)app.addEventListener("scroll",onScroll,{passive:true});
-  onScroll();
+/* ===================== Grist metadata (category choices) ===================== */
+async function getTableId() {
+  if (!state.tableId) state.tableId = await grist.selectedTable.getTableId();
+  return state.tableId;
 }
-/* Publish the sticky header's height so the bulk bar can pin just below it. */
-function syncHeadHeight(){
-  const h=document.getElementById("stickyhead");
-  if(!h)return;
-  const px=Math.round(h.getBoundingClientRect().height);
-  document.documentElement.style.setProperty("--headh",px+"px");
+async function loadMeta() {
+  if (state.demo || !state.cols.Category) return;
+  try {
+    const tid = await getTableId();
+    const tables = await grist.docApi.fetchTable("_grist_Tables");
+    let tref = null;
+    for (let i = 0; i < tables.id.length; i++) if (tables.tableId[i] === tid) tref = tables.id[i];
+    const cols = await grist.docApi.fetchTable("_grist_Tables_column");
+    for (let i = 0; i < cols.id.length; i++) {
+      if (cols.parentId[i] === tref && cols.colId[i] === state.cols.Category) {
+        let wo = {};
+        try { wo = JSON.parse(cols.widgetOptions[i] || "{}") || {}; } catch (e) { wo = {}; }
+        state.catMeta = { type: String(cols.type[i] || ""), wo: wo };
+        state.choices = Array.isArray(wo.choices) ? wo.choices.slice() : [];
+        state.choiceColors = {};
+        const co = wo.choiceOptions || {};
+        Object.keys(co).forEach(k => { if (co[k] && co[k].fillColor) state.choiceColors[k] = co[k].fillColor; });
+        break;
+      }
+    }
+    render();
+  } catch (e) { /* choices are a nicety; used categories still work */ }
+}
+// A brand-new category typed in the widget is added to the Choice column's list so Grist shows it properly.
+async function ensureChoice(name) {
+  if (state.choices.indexOf(name) >= 0) return;
+  if (state.demo) { state.choices.push(name); return; }
+  if (!state.catMeta || state.catMeta.type !== "Choice") return;
+  const wo = Object.assign({}, state.catMeta.wo);
+  wo.choices = (wo.choices || []).concat([name]);
+  wo.choiceOptions = wo.choiceOptions || {};
+  try {
+    await grist.docApi.applyUserActions([["ModifyColumn", await getTableId(), state.cols.Category, { widgetOptions: JSON.stringify(wo) }]]);
+    state.catMeta.wo = wo;
+    state.choices = wo.choices.slice();
+  } catch (e) { /* value is still saved; Grist just shows it as an unlisted choice */ }
 }
 
-/* ===================== Undo ===================== */
-/* Snapshot prior values before a destructive action, then offer a timed toast.
-   Covers: delete (single + bulk), bulk complete, snooze/date changes, status changes. */
-const UNDO_MS=12000;
-function rawFieldsOf(r){
-  // reconstruct the raw column values for a record, so we can restore it verbatim
-  const f={};
-  const put=(key,val)=>{const col=state.cols[key];if(col&&val!==undefined)f[col]=val;};
-  put("Title",r.title);
-  put("DueDate",r.due?r.due.raw:null);
-  put("Project",r.project);
-  put("Category",r.category);
-  put("Priority",r.priority);
-  put("Status",r.status);
-  put("Description",r.description);
-  put("Recurrence",r.recurrence);
-  put("DaysToComplete",r.daysToComplete);
-  put("AssignedDate",r.assignedRaw);
-  return f;
+/* ===================== Writes (Grist, or in-memory demo) ===================== */
+async function writeUpdate(id, fields) {
+  if (state.demo) { const r = demoRows.find(x => x.id === id); if (r) Object.assign(r, fields); demoIngest(); return true; }
+  try { await grist.docApi.applyUserActions([["UpdateRecord", await getTableId(), id, fields]]); return true; }
+  catch (e) { showToast("Couldn\u2019t save that change. " + errMsg(e), null, true); resync(); return false; }
 }
-function pushUndo(label,undoFn){
-  state.undo={label:label,fn:undoFn,at:Date.now()};
-  if(state.undoTimer)clearTimeout(state.undoTimer);
-  state.undoTimer=setTimeout(()=>{state.undo=null;state.undoTimer=null;render();},UNDO_MS);
+async function writeCreate(fields) {
+  if (state.demo) { fields.id = demoNextId++; demoRows.push(fields); demoIngest(); return true; }
+  try { await grist.docApi.applyUserActions([["AddRecord", await getTableId(), null, fields]]); return true; }
+  catch (e) { showToast("Couldn\u2019t add the task. Check that the widget has Full access. " + errMsg(e), null, true); return false; }
+}
+async function writeDelete(id) {
+  if (state.demo) { demoRows = demoRows.filter(x => x.id !== id); demoIngest(); return true; }
+  try { await grist.docApi.applyUserActions([["RemoveRecord", await getTableId(), id]]); return true; }
+  catch (e) { showToast("Couldn\u2019t delete the task. " + errMsg(e), null, true); return false; }
+}
+function fieldsFor(f) {          // widget fields -> Grist column ids
+  const out = {};
+  Object.keys(f).forEach(k => { if (state.cols[k]) out[state.cols[k]] = f[k]; });
+  return out;
+}
+
+async function setDone(id, done) {
+  const r = state.rows.find(x => x.id === id);
+  if (!r) return;
+  const now = Date.now();
+  r.done = done; r.completedAt = done ? now : null;
+  if (done) state.completedLocal[id] = now; else delete state.completedLocal[id];
+  render();                                                  // optimistic; Grist's onRecords confirms
+  const ok = await writeUpdate(id, fieldsFor({ Done: done, CompletedAt: done ? now / 1000 : null }));
+  if (ok && done) showToast("Completed \u201c" + trunc(r.desc) + "\u201d", () => setDone(id, false));
+}
+async function moveTask(id, urgent, important) {
+  const r = state.rows.find(x => x.id === id);
+  if (!r || (r.urgent === urgent && r.important === important)) return;
+  r.urgent = urgent; r.important = important;
   render();
-}
-async function runUndo(){
-  const u=state.undo;
-  if(!u)return;
-  state.undo=null;
-  if(state.undoTimer){clearTimeout(state.undoTimer);state.undoTimer=null;}
-  render();
-  try{await u.fn();}catch(e){console.error("undo failed:",e);alert("Could not undo that.");}
-}
-/* Undo helpers for specific actions */
-function undoableFieldChange(ids,label){
-  // capture current values of the given rows, return a restore fn
-  const snaps=ids.map(id=>{const r=state.records.find(x=>x.id===id);return r?{id:id,fields:rawFieldsOf(r)}:null;}).filter(Boolean);
-  return ()=>Promise.all(snaps.map(s=>restoreFields(s.id,s.fields)));
-}
-async function restoreFields(rowId,fields){
-  try{await grist.selectedTable.update({id:rowId,fields:fields});}
-  catch(e){try{const tid=await grist.selectedTable.getTableId();await grist.docApi.applyUserActions([["UpdateRecord",tid,rowId,fields]]);}catch(e2){console.error(e2);}}
-}
-async function recreateRecords(snaps){
-  // snaps: [{fields}] — recreate deleted rows (new ids, same content)
-  for(const s of snaps){await createTask(s.fields);}
-}
-function undoToast(){
-  const t=el("div","toast");
-  t.appendChild(Object.assign(el("span","toast-txt"),{textContent:state.undo.label}));
-  const b=el("button","toast-undo");b.textContent="Undo";b.onclick=runUndo;
-  t.appendChild(b);
-  const x=el("button","toast-x");x.textContent="\u2715";x.title="Dismiss";
-  x.onclick=()=>{state.undo=null;if(state.undoTimer){clearTimeout(state.undoTimer);state.undoTimer=null;}render();};
-  t.appendChild(x);
-  return t;
+  await writeUpdate(id, fieldsFor({ Urgent: urgent, Important: important }));
 }
 
-/* ---- Stat views: clicking a stat filters the queue to just those tasks ----
-   These are view overrides: they replace the timing filter and show every match
-   (no Top-N cap), while still honoring project / category / search filters. */
-const STAT_VIEWS={
-  open:      {label:"open",      match:r=>!isDoneOrCancelled(r)},
-  overdue:   {label:"overdue",   match:r=>!isDoneOrCancelled(r)&&timingOf(r)==="overdue"},
-  critical:  {label:"critical",  match:r=>!isDoneOrCancelled(r)&&isPinned(r)},
-  atrisk:    {label:"at risk",   match:r=>!isDoneOrCancelled(r)&&isAtRisk(r)},
-  ongoing:   {label:"ongoing",   match:r=>!isDoneOrCancelled(r)&&isUndated(r)},
-  oldest:    {label:"oldest overdue", match:r=>{
-                if(isDoneOrCancelled(r))return false;
-                const open=state.records.filter(x=>!isDoneOrCancelled(x));
-                let mx=0;open.forEach(x=>{const d=overdueDays(x);if(d>mx)mx=d;});
-                return mx>0&&overdueDays(r)===mx;}},
-  completed: {label:"completed", match:r=>{
-                if(!isComplete(r))return false;
-                if(!state.mapped.CompletedDate)return true;
-                const cut=addCalendarDays(new Date(),-30);
-                const cutN=cut.getFullYear()*10000+cut.getMonth()*100+cut.getDate();
-                return r.completedDate&&dueN(r.completedDate)>=cutN;}},
-};
-function statViewActive(){return state.statView&&STAT_VIEWS[state.statView];}
-function setStatView(key){
-  state.statView=(state.statView===key)?null:key;
-  state.selected.clear();state.focusIdx=-1;
-  persist();render();
-}
-function statsStrip(){
-  const s=el("div","stats");
-  const open=state.records.filter(r=>!isDoneOrCancelled(r));
-  const overdue=open.filter(r=>timingOf(r)==="overdue");
-  const crit=open.filter(isPinned);
-  let oldest=0;open.forEach(r=>{const d=overdueDays(r);if(d>oldest)oldest=d;});
-  const completedAll=state.records.filter(r=>isComplete(r));
-  let doneRecent=completedAll.length, doneLabel="completed";
-  if(state.mapped.CompletedDate){
-    const cut=addCalendarDays(new Date(),-30);
-    const cutN=cut.getFullYear()*10000+cut.getMonth()*100+cut.getDate();
-    doneRecent=completedAll.filter(r=>r.completedDate&&dueN(r.completedDate)>=cutN).length;
-    doneLabel="completed (30d)";
+/* ===================== Focus selection ===================== */
+function syncFocus(reshuffle) {
+  const open = state.rows.filter(r => !r.done);
+  const byId = new Set(open.map(r => r.id));
+  const n = Math.max(1, state.focusN);
+  const prev = new Set(state.focusIds);
+  let ids = reshuffle ? [] : state.focusIds.filter(id => byId.has(id));
+  if (ids.length > n) ids = ids.slice(0, n);
+  if (ids.length < n) {
+    const have = new Set(ids);
+    let pool = open.filter(r => !have.has(r.id) && !(reshuffle && prev.has(r.id)));
+    if (pool.length < n - ids.length) pool = open.filter(r => !have.has(r.id));   // not enough fresh ones
+    ids = ids.concat(shuffle(pool).slice(0, n - ids.length).map(r => r.id));
   }
-  const add=(key,label,val,cls)=>{
-    const active=state.statView===key;
-    const b=el("button","stat"+(cls?" "+cls:"")+(active?" on":""));
-    b.appendChild(Object.assign(el("b"),{textContent:String(val)}));
-    b.appendChild(Object.assign(el("span"),{textContent:" "+label}));
-    b.title=active?"Click to clear this view":("Show all "+label+" tasks");
-    b.setAttribute("aria-pressed",active?"true":"false");
-    b.disabled=(val===0&&key!=="open");
-    b.onclick=()=>setStatView(key);
-    s.appendChild(b);
-  };
-  add("open","open",open.length);
-  add("overdue","overdue",overdue.length,overdue.length?"stat-warn":"");
-  if(crit.length)add("critical","critical",crit.length,"stat-crit");
-  if(state.mapped.DaysToComplete){const atr=open.filter(isAtRisk);if(atr.length)add("atrisk","at risk",atr.length,"stat-warn");}
-  {const ong=open.filter(isUndated);if(ong.length)add("ongoing","ongoing",ong.length);}
-  add("oldest",oldest===1?"day oldest overdue":"days oldest overdue",oldest,oldest>=60?"stat-crit":(oldest>=30?"stat-warn":""));
-  add("completed",doneLabel,doneRecent);
-  return s;
+  state.focusIds = ids;
 }
 
-/* ---- Search (utility 4) ---- */
-function searchBox(){
-  const w=el("div","searchwrap");
-  const i=document.createElement("input");i.type="text";i.className="searchinput";i.id="qsearch";
-  i.placeholder="Search title, note, project, category\u2026  ( / )";
-  i.value=state.search;
-  i.oninput=()=>{state.search=i.value;state.selected.clear();renderKeepFocus("qsearch");};
-  w.appendChild(i);
-  if(state.search){const x=el("button","searchclear");x.textContent="\u2715";x.title="Clear search";
-    x.onclick=()=>{state.search="";render();};w.appendChild(x);}
-  return w;
+/* ===================== Rendering ===================== */
+const CHECK_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.4l2.4 2.4 4.6-5.2"/></svg>';
+
+function dueInfo(r) {
+  if (!r.due) return { cls: "none", text: "No due date", title: "No formal due date \u2014 never counts as overdue" };
+  const n = Math.round((r.due.ts - todayStart()) / DAY);
+  const short = MONTHS[r.due.mo] + " " + r.due.d;
+  let cls, text;
+  if (n < 0) { cls = "over"; text = "Overdue " + (-n) + "d \u00b7 " + short; }
+  else if (n === 0) { cls = "today"; text = "Due today"; }
+  else if (n === 1) { cls = "soon"; text = "Tomorrow \u00b7 " + short; }
+  else if (n <= 7) { cls = n <= 2 ? "soon" : ""; text = "In " + n + " days \u00b7 " + short; }
+  else { cls = ""; text = fmtDate(r.due); }
+  return { cls: cls, text: text, title: fmtDate(r.due) + ", " + r.due.y };
 }
-/* re-render but restore focus+caret to a given input id */
-function renderKeepFocus(id){
-  const prev=document.getElementById(id);
-  const pos=prev?prev.selectionStart:null;
-  render();
-  const next=document.getElementById(id);
-  if(next){next.focus();if(pos!==null){try{next.setSelectionRange(pos,pos);}catch(e){}}}
+function chipHTML(r, o) {
+  o = o || {};
+  let badge;
+  if (r.done) { const t = completedMs(r); badge = '<span class="due done">Done' + (t ? " " + agoText(t) : "") + "</span>"; }
+  else { const di = dueInfo(r); badge = '<span class="due ' + di.cls + '" title="' + esc(di.title) + '">' + esc(di.text) + "</span>"; }
+  const cat = o.showCat ? '<span class="cattag"><i></i>' + esc(r.cat) + "</span>" : "";
+  return '<div class="chip' + (r.done ? " done" : "") + '" data-id="' + r.id + '" style="--cat:' + catColor(r.cat) + '"' + (o.drag ? ' draggable="true"' : "") + ">" +
+    '<button class="chk" data-act="toggle" data-id="' + r.id + '" title="' + (r.done ? "Mark incomplete" : "Mark complete") + '" aria-label="' + (r.done ? "Mark incomplete" : "Mark complete") + '">' + CHECK_SVG + "</button>" +
+    '<div class="main"><div class="desc">' + esc(r.desc) + '</div><div class="meta">' + cat + badge + "</div></div>" +
+    '<button class="edit" data-act="edit" data-id="' + r.id + '" title="Edit task" aria-label="Edit task">\u270E</button></div>';
 }
 
-/* ---- Snooze ---- */
-function snoozeTask(r,days){
-  const base=new Date();                       // snooze is relative to today, not the old due date
-  const restore=undoableFieldChange([r.id]);
-  setDue(r.id,encodeDateObj(addCalendarDays(base,days)));
-  markReviewed(r.id);
-  pushUndo("Snoozed \u201c"+(r.title||"task")+"\u201d "+days+"d",restore);
-}
-function nextMondayDays(){const n=new Date();const dow=n.getDay();return ((8-dow)%7)||7;}
-
-/* ---- Bulk actions ---- */
-function bulkBar(shown){
-  const b=el("div","bulkbar");
-  const n=state.selected.size;
-  b.appendChild(Object.assign(el("span","bulk-count"),{textContent:n+" selected"}));
-  const acts=el("div","bulk-acts");
-  const mk=(label,fn,cls)=>{const x=el("button","bulkbtn"+(cls?" "+cls:""));x.textContent=label;x.onclick=fn;acts.appendChild(x);};
-  const ids=()=>Array.from(state.selected);
-  const plural=(k)=>k+" task"+(k===1?"":"s");
-  if(state.mapped.Status){
-    const completeVal=(statusOptions().find(s=>COMPLETE_WORDS.has(String(s).toLowerCase())))||"Complete";
-    mk("\u2713 Complete",()=>{const list=ids();const k=list.length;const restore=undoableFieldChange(list);
-      list.forEach(id=>setStatus(id,completeVal));state.selected.clear();
-      pushUndo("Completed "+plural(k),restore);});
-  }
-  const bulkSnooze=(label,daysFn)=>mk(label,()=>{const list=ids();const k=list.length;const restore=undoableFieldChange(list);
-    const d=daysFn();const base=new Date();
-    list.forEach(id=>{const r=state.records.find(x=>x.id===id);if(r)setDue(id,encodeDateObj(addCalendarDays(base,d)));});
-    state.selected.clear();pushUndo("Snoozed "+plural(k)+" "+d+"d",restore);});
-  bulkSnooze("+1d",()=>1);
-  bulkSnooze("+7d",()=>7);
-  bulkSnooze("Next Mon",nextMondayDays);
-  if(state.mapped.Project){
-    const psel=document.createElement("select");psel.className="bulksel";
-    psel.appendChild(opt("","Set project\u2026",true));
-    knownProjects().forEach(p=>psel.appendChild(opt(p,p,false)));
-    psel.onchange=()=>{const v=psel.value;if(!v)return;const list=ids();const k=list.length;const restore=undoableFieldChange(list);
-      list.forEach(id=>setProject(id,[v]));state.selected.clear();
-      pushUndo("Moved "+plural(k)+" to \u201c"+v+"\u201d",restore);};
-    acts.appendChild(psel);
-  }
-  mk("\u{1F5D1} Delete",async()=>{
-    const list=ids();const k=list.length;
-    if(!confirm("Delete "+plural(k)+"?"))return;
-    const snaps=list.map(id=>{const r=state.records.find(x=>x.id===id);return r?{fields:rawFieldsOf(r)}:null;}).filter(Boolean);
-    state.selected.clear();
-    for(const id of list)await bulkDelete(id);
-    pushUndo("Deleted "+plural(k),()=>recreateRecords(snaps));
-  },"bulk-danger");
-  mk("Cancel",()=>{state.selected.clear();render();},"bulk-plain");
-  b.appendChild(acts);
-  return b;
-}
-async function bulkDelete(rowId){
-  try{await grist.selectedTable.destroy(rowId);}
-  catch(e){try{const tid=await grist.selectedTable.getTableId();await grist.docApi.applyUserActions([["RemoveRecord",tid,rowId]]);}catch(e2){console.error(e2);}}
-}
-
-/* ---- Keyboard shortcuts (utility 3) ---- */
-function typingInField(e){
-  const t=e.target;if(!t)return false;
-  const tag=(t.tagName||"").toLowerCase();
-  return tag==="input"||tag==="textarea"||tag==="select"||t.isContentEditable;
-}
-document.addEventListener("keydown",(e)=>{
-  if(!state.haveGrist&&!state.demoMode)return;
-  // "/" focuses search even from anywhere except a field
-  if(e.key==="/"&&!typingInField(e)){e.preventDefault();const s=document.getElementById("qsearch");if(s)s.focus();return;}
-  if(typingInField(e)){
-    if(e.key==="Escape"){e.target.blur();clearTransient();render();}
+function render() {
+  if (state.dragId !== null) { state.renderPending = true; return; }   // never rebuild the DOM mid-drag
+  state.renderPending = false;
+  const app = document.getElementById("app");
+  if (!state.loaded) { app.innerHTML = ""; return; }
+  const missing = REQUIRED.filter(n => !state.mapped[n]);
+  if (missing.length) {
+    app.innerHTML = '<div class="notice"><h2>Map your columns</h2><p>In the creator panel, map <b>' + missing.join("</b>, <b>") +
+      "</b>. Completed-at and Created are optional but recommended.</p></div>";
     return;
   }
-  const all=queueList();const shown=shownList(all);
-  if(!shown.length&&e.key!=="n"&&e.key!=="N")return;
-  const cur=()=>shown[state.focusIdx];
-  const move=(d)=>{let i=state.focusIdx+d;if(i<0)i=0;if(i>shown.length-1)i=shown.length-1;state.focusIdx=i;render();
-    const node=document.querySelector('.row.kfocus');if(node&&node.scrollIntoView)node.scrollIntoView({block:"nearest"});};
-  switch(e.key){
-    case "j": case "ArrowDown": e.preventDefault();if(state.focusIdx<0)state.focusIdx=0;else move(1);if(state.focusIdx===0)render();break;
-    case "k": case "ArrowUp": e.preventDefault();if(state.focusIdx<0)state.focusIdx=0;move(-1);break;
-    case "c": case "C": {const r=cur();if(!r||!state.mapped.Status)break;e.preventDefault();
-      const v=(statusOptions().find(s=>COMPLETE_WORDS.has(String(s).toLowerCase())))||"Complete";
-      const restore=undoableFieldChange([r.id]);setStatus(r.id,v);markReviewed(r.id);
-      pushUndo("Completed \u201c"+(r.title||"task")+"\u201d",restore);break;}
-    case "e": case "E": {const r=cur();if(!r)break;e.preventDefault();state.expandedRows.add(r.id);openInlineEditor("title",r.id);break;}
-    case "s": case "S": {const r=cur();if(!r)break;e.preventDefault();snoozeTask(r,1);break;}
-    case "x": case "X": {const r=cur();if(!r)break;e.preventDefault();
-      if(state.selected.has(r.id))state.selected.delete(r.id);else state.selected.add(r.id);render();break;}
-    case "d": case "D": {const r=cur();if(!r)break;e.preventDefault();duplicateTask(r);break;}
-    case "n": case "N": e.preventDefault();state.creating=true;state.newDraft=null;render();break;
-    case "Escape": state.focusIdx=-1;state.selected.clear();clearTransient();render();break;
-    case "?": e.preventDefault();state.railOpen=!state.railOpen;persist();render();break;
-    case "z": case "Z": if((e.metaKey||e.ctrlKey)&&state.undo){e.preventDefault();runUndo();}break;
+  syncFocus(false);
+  app.innerHTML = topbarHTML() + tabsHTML() +
+    (state.view === "focus" ? focusHTML() : state.view === "matrix" ? matrixHTML() : categoriesHTML());
+}
+
+function topbarHTML() {
+  const open = state.rows.filter(r => !r.done);
+  const over = open.filter(r => r.due && r.due.ts < todayStart()).length;
+  let h = '<div class="topbar"><h1>To-Do</h1><span class="pill">v' + WIDGET_VERSION + "</span>";
+  if (state.demo) h += '<span class="pill demo" title="Sample tasks for previewing the widget">DEMO DATA</span>';
+  h += '<span class="spacer"></span><span class="stats"><b>' + open.length + "</b> open" + (over ? ' \u00b7 <span class="od">' + over + " overdue</span>" : "") + "</span>";
+  return h + '<button class="btn primary" data-act="add">\uFF0B Add task</button></div>';
+}
+function tabsHTML() {
+  const t = (k, l) => '<button class="tab' + (state.view === k ? " on" : "") + '" data-act="view" data-v="' + k + '">' + l + "</button>";
+  return '<div class="tabs" role="tablist">' + t("categories", "Categories") + t("focus", "Focus") + t("matrix", "Matrix") + "</div>";
+}
+
+/* ---- View 1: category superchips ---- */
+function categoriesHTML() {
+  const vis = state.rows.filter(visibleInBasic);
+  if (!vis.length) return '<div class="empty-state">No open tasks. Use \u201cAdd task\u201d to create one.</div>';
+  const groups = {};
+  vis.forEach(r => { (groups[r.cat] = groups[r.cat] || []).push(r); });
+  const order = allCategoryNames().concat([UNCAT]).filter(c => groups[c]);
+  const allCollapsed = order.every(c => state.collapsed.has(c));
+  let h = '<div class="toolbar"><button class="btn sm" data-act="toggleAll">' + (allCollapsed ? "Expand all" : "Collapse all") + "</button>" +
+    "<span>Open tasks plus anything completed in the last 24 hours</span></div><div class=\"supers\">";
+  order.forEach(c => {
+    const list = groups[c].slice().sort((a, b) => (a.done - b.done) || cmpDue(a, b));
+    const done = list.filter(r => r.done).length;
+    const collapsed = state.collapsed.has(c);
+    h += '<section class="super' + (collapsed ? " collapsed" : "") + '" style="--cat:' + catColor(c) + '">' +
+      '<header data-act="toggleCat" data-cat="' + esc(c) + '"><span class="caret">\u25BC</span><span class="name">' + esc(c) + '</span>' +
+      '<span class="count" title="' + list.length + ' tasks shown">' + list.length + "</span>" +
+      (done ? '<span class="sub">' + done + " done</span>" : "") +
+      '<button class="add" data-act="addIn" data-cat="' + esc(c) + '" title="Add a task to ' + esc(c) + '">\uFF0B</button></header>' +
+      '<div class="body"><div class="chips">' + list.map(r => chipHTML(r)).join("") + "</div></div></section>";
+  });
+  return h + "</div>";
+}
+
+/* ---- View 2: random focus list ---- */
+function focusHTML() {
+  const open = state.rows.filter(r => !r.done);
+  let h = '<div class="toolbar"><span>Show</span><span class="stepper"><button data-act="nMinus" aria-label="Fewer">\u2212</button><span>' + state.focusN +
+    '</span><button data-act="nPlus" aria-label="More">+</button></span><span>random tasks</span>' +
+    '<button class="btn sm" data-act="shuffle">\u21BB Shuffle</button><span class="spacer"></span><span>' + open.length + " open in total</span></div>";
+  if (!open.length) return h + '<div class="empty-state">Nothing open \u2014 nicely done.</div>';
+  const list = state.focusIds.map(id => state.rows.find(r => r.id === id)).filter(Boolean);
+  return h + '<div class="focus">' + list.map(r => chipHTML(r, { showCat: true })).join("") + "</div>";
+}
+
+/* ---- View 3: Eisenhower matrix ---- */
+function matrixHTML() {
+  const open = state.rows.filter(r => !r.done);
+  let h = '<div class="axis"><span>Urgent</span><span>Not urgent</span></div><div class="matrix">';
+  // Grid order: row 1 = important (urgent | not urgent), row 2 = not important (urgent | not urgent)
+  [QUADS[0], QUADS[1], QUADS[2], QUADS[3]].forEach(q => {
+    const list = open.filter(r => r.urgent === q.u && r.important === q.i).sort(cmpDue);
+    h += '<div class="quad ' + q.cls + '" data-urgent="' + q.u + '" data-important="' + q.i + '"><header><h3>' + q.title + '</h3><span class="qsub">' + q.sub +
+      '</span><span class="qcount">' + list.length + '</span></header><div class="list">' +
+      (list.length ? list.map(r => chipHTML(r, { showCat: true, drag: true })).join("") : '<div class="empty">Drop tasks here</div>') + "</div></div>";
+  });
+  return h + '</div><div class="hint">Drag a chip to another list to change its Urgent / Important flags. Each list is sorted by due date, with undated tasks last.</div>';
+}
+
+/* ===================== Editor modal (add + edit) ===================== */
+function openEditor(id, preset) {
+  const r = id !== null && id !== undefined ? state.rows.find(x => x.id === id) : null;
+  const names = allCategoryNames();
+  preset = preset || {};
+  state.editor = {
+    id: r ? r.id : null, confirmDelete: false, error: "", focus: "ed-desc",
+    desc: r ? r.desc : "",
+    cat: r ? (r.cat === UNCAT ? "" : r.cat) : (preset.cat || (names.indexOf(state.lastCat) >= 0 ? state.lastCat : (names[0] || NEWCAT))),
+    newCat: "",
+    due: r && r.due ? isoOfDue(r.due) : "",
+    noDue: r ? !r.due : false,
+    urgent: r ? r.urgent : false,
+    important: r ? r.important : false,
+  };
+  renderModal();
+  loadMeta();                      // refresh the category list in the background for next time
+}
+function closeEditor() { state.editor = null; renderModal(); }
+function renderModal() {
+  const host = document.getElementById("modal");
+  const e = state.editor;
+  if (!e) { host.innerHTML = ""; return; }
+  const names = allCategoryNames();
+  let opts = (e.cat === "" ? '<option value="">Choose a category\u2026</option>' : "") +
+    names.map(n => '<option value="' + esc(n) + '"' + (n === e.cat ? " selected" : "") + ">" + esc(n) + "</option>").join("") +
+    '<option value="' + NEWCAT + '"' + (e.cat === NEWCAT ? " selected" : "") + ">\uFF0B New category\u2026</option>";
+  host.innerHTML = '<div class="overlay" data-act="overlay"><div class="modal" role="dialog" aria-modal="true" aria-label="' + (e.id === null ? "Add task" : "Edit task") + '">' +
+    "<h2>" + (e.id === null ? "Add task" : "Edit task") + "</h2>" +
+    '<div class="field"><label for="ed-desc">Task</label><input type="text" id="ed-desc" value="' + esc(e.desc) + '" placeholder="What needs to get done?" autocomplete="off"></div>' +
+    '<div class="field"><label for="ed-cat">Category</label><select id="ed-cat">' + opts + "</select>" +
+    (e.cat === NEWCAT ? '<input type="text" id="ed-newcat" value="' + esc(e.newCat) + '" placeholder="New category name" autocomplete="off" style="margin-top:6px">' : "") + "</div>" +
+    '<div class="field"><span class="lbl">Due date</span><div class="row"><input type="date" id="ed-due" value="' + esc(e.due) + '"' + (e.noDue ? " disabled" : "") + ">" +
+    '<label class="check"><input type="checkbox" id="ed-nodue"' + (e.noDue ? " checked" : "") + "> No due date</label></div>" +
+    (e.noDue ? "" : '<div class="quick"><button class="btn sm" data-act="quick" data-d="0">Today</button><button class="btn sm" data-act="quick" data-d="1">Tomorrow</button><button class="btn sm" data-act="quick" data-d="7">In a week</button></div>') + "</div>" +
+    '<div class="field"><span class="lbl">Matrix list</span><div class="row"><label class="check"><input type="checkbox" id="ed-urgent"' + (e.urgent ? " checked" : "") + "> Urgent</label>" +
+    '<label class="check"><input type="checkbox" id="ed-important"' + (e.important ? " checked" : "") + "> Important</label></div></div>" +
+    '<div class="err" id="ed-err">' + esc(e.error) + "</div>" +
+    '<div class="foot">' +
+    (e.id !== null ? (e.confirmDelete ? '<button class="btn danger" data-act="delgo">Click again to delete</button>' : '<button class="btn danger" data-act="delask">Delete</button>') : "") +
+    '<span class="spacer"></span><button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">' + (e.id === null ? "Add task" : "Save") + "</button></div></div></div>";
+  const f = document.getElementById(e.focus || "ed-desc");
+  if (f) { f.focus(); if (f.select && e.focus === "ed-desc" && e.id !== null) f.select(); }
+  e.focus = null;
+}
+async function saveEditor() {
+  const e = state.editor;
+  if (!e) return;
+  const desc = e.desc.trim();
+  let cat = e.cat === NEWCAT ? e.newCat.trim() : e.cat;
+  let err = "";
+  if (!desc) err = "Give the task a description.";
+  else if (!cat) err = e.cat === NEWCAT ? "Type a name for the new category." : "Choose a category.";
+  else if (!e.noDue && !e.due) err = "Choose a due date, or tick \u201cNo due date\u201d.";
+  if (err) { e.error = err; document.getElementById("ed-err").textContent = err; return; }
+  if (e.cat === NEWCAT) {
+    const existing = allCategoryNames().find(n => n.toLowerCase() === cat.toLowerCase());
+    if (existing) cat = existing; else await ensureChoice(cat);
+  }
+  const f = { Description: desc, Category: cat, Due: e.noDue ? null : encodeDate(e.due), Urgent: e.urgent, Important: e.important };
+  let ok;
+  if (e.id === null) {
+    f.Done = false;
+    if (state.mapped.Created) f.Created = Date.now() / 1000;
+    ok = await writeCreate(fieldsFor(f));
+    if (ok) showToast("Added \u201c" + trunc(desc) + "\u201d");
+  } else {
+    const r = state.rows.find(x => x.id === e.id);       // optimistic
+    if (r) { r.desc = desc; r.cat = cat; r.due = e.noDue ? null : parseDue(f.Due); r.urgent = e.urgent; r.important = e.important; }
+    ok = await writeUpdate(e.id, fieldsFor(f));
+  }
+  if (ok) { state.lastCat = cat; store.set("lastCat", cat); closeEditor(); render(); }
+}
+async function deleteFromEditor() {
+  const e = state.editor;
+  if (!e || e.id === null) return;
+  const r = state.rows.find(x => x.id === e.id);
+  if (await writeDelete(e.id)) { closeEditor(); showToast("Deleted \u201c" + trunc(r ? r.desc : "task") + "\u201d"); }
+}
+
+/* ===================== Toast ===================== */
+function showToast(msg, undo, isErr) {
+  clearTimeout(state.toastTimer);
+  state.toast = { msg: msg, undo: undo || null, err: !!isErr };
+  renderToast();
+  state.toastTimer = setTimeout(() => { state.toast = null; renderToast(); }, undo ? 6500 : 4000);
+}
+function renderToast() {
+  const t = state.toast, host = document.getElementById("toast");
+  host.innerHTML = t ? '<div class="toast' + (t.err ? " err" : "") + '"><span>' + esc(t.msg) + "</span>" + (t.undo ? '<button data-act="undo">Undo</button>' : "") + "</div>" : "";
+}
+
+/* ===================== Events ===================== */
+document.addEventListener("click", async (ev) => {
+  const t = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
+  if (!t) return;
+  const act = t.getAttribute("data-act");
+  const id = t.hasAttribute("data-id") ? Number(t.getAttribute("data-id")) : null;
+  const e = state.editor;
+  if (act === "overlay") { if (ev.target === t) closeEditor(); return; }
+  switch (act) {
+    case "view": state.view = t.getAttribute("data-v"); store.set("view", state.view); render(); break;
+    case "add": openEditor(null); break;
+    case "addIn": ev.stopPropagation(); openEditor(null, { cat: t.getAttribute("data-cat") === UNCAT ? "" : t.getAttribute("data-cat") }); break;
+    case "edit": openEditor(id); break;
+    case "toggle": { const r = state.rows.find(x => x.id === id); if (r) await setDone(id, !r.done); break; }
+    case "toggleCat": { const c = t.getAttribute("data-cat"); if (state.collapsed.has(c)) state.collapsed.delete(c); else state.collapsed.add(c); store.set("collapsed", Array.from(state.collapsed)); render(); break; }
+    case "toggleAll": {
+      const names = Array.from(document.querySelectorAll(".super > header")).map(h => h.getAttribute("data-cat"));
+      const all = names.every(c => state.collapsed.has(c));
+      if (all) names.forEach(c => state.collapsed.delete(c)); else names.forEach(c => state.collapsed.add(c));
+      store.set("collapsed", Array.from(state.collapsed)); render(); break;
+    }
+    case "nMinus": case "nPlus":
+      state.focusN = Math.max(1, Math.min(20, state.focusN + (act === "nPlus" ? 1 : -1)));
+      store.set("focusN", state.focusN); render(); break;
+    case "shuffle": syncFocus(true); render(); break;
+    case "undo": { const u = state.toast && state.toast.undo; state.toast = null; renderToast(); if (u) await u(); break; }
+    case "cancel": closeEditor(); break;
+    case "save": await saveEditor(); break;
+    case "delask": if (e) { e.confirmDelete = true; renderModal(); } break;
+    case "delgo": await deleteFromEditor(); break;
+    case "quick": if (e) { e.due = isoOffset(Number(t.getAttribute("data-d"))); e.noDue = false; e.error = ""; renderModal(); } break;
   }
 });
-/* Side legend: a persistent, collapsible hotkey reference beside the list. */
-const HOTKEY_GROUPS=[
-  {title:"Move",  keys:[["J","next task"],["K","previous task"],["Esc","clear focus"]]},
-  {title:"Change a task", keys:[["C","complete"],["E","edit task"],["S","snooze 1 day"],["D","duplicate"]]},
-  {title:"Batch", keys:[["X","select / deselect"]]},
-  {title:"Other", keys:[["N","new task"],["/","search"],["\u2318Z","undo"],["?","hide this"]]},
-];
-function helpRail(){
-  const rail=el("aside","rail"+(state.railOpen?"":" closed"));
-  rail.setAttribute("aria-label","Keyboard shortcuts");
-
-  const tab=el("button","railtab");
-  tab.textContent=state.railOpen?"\u203A":"\u2328";
-  tab.title=state.railOpen?"Hide shortcuts":"Show keyboard shortcuts";
-  tab.setAttribute("aria-expanded",state.railOpen?"true":"false");
-  tab.onclick=()=>{state.railOpen=!state.railOpen;persist();render();};
-  rail.appendChild(tab);
-
-  if(state.railOpen){
-    const body=el("div","railbody");
-    body.appendChild(Object.assign(el("div","railhd"),{textContent:"Shortcuts"}));
-    HOTKEY_GROUPS.forEach(g=>{
-      body.appendChild(Object.assign(el("div","railgrp"),{textContent:g.title}));
-      const grid=el("div","railgrid");
-      g.keys.forEach(([k,v])=>{
-        grid.appendChild(Object.assign(el("kbd"),{textContent:k}));
-        grid.appendChild(Object.assign(el("span"),{textContent:v}));
-      });
-      body.appendChild(grid);
-    });
-    body.appendChild(Object.assign(el("div","railnote"),{textContent:"Keys act on the focused card (J/K to move)."}));
-    rail.appendChild(body);
+document.addEventListener("input", (ev) => {
+  const e = state.editor, t = ev.target;
+  if (!e || !t || !t.id) return;
+  if (t.id === "ed-desc") e.desc = t.value;
+  else if (t.id === "ed-newcat") e.newCat = t.value;
+  else if (t.id === "ed-due") {
+    e.due = t.value;
+    if (t.value) { e.noDue = false; const nd = document.getElementById("ed-nodue"); if (nd) nd.checked = false; }
   }
-  return rail;
-}
+});
+document.addEventListener("change", (ev) => {
+  const e = state.editor, t = ev.target;
+  if (!e || !t || !t.id) return;
+  if (t.id === "ed-cat") { e.cat = t.value; e.error = ""; e.focus = t.value === NEWCAT ? "ed-newcat" : "ed-cat"; renderModal(); }
+  else if (t.id === "ed-nodue") { e.noDue = t.checked; if (t.checked) e.due = ""; e.error = ""; e.focus = "ed-nodue"; renderModal(); }
+  else if (t.id === "ed-urgent") e.urgent = t.checked;
+  else if (t.id === "ed-important") e.important = t.checked;
+});
+document.addEventListener("keydown", (ev) => {
+  if (!state.editor) return;
+  if (ev.key === "Escape") { closeEditor(); }
+  else if (ev.key === "Enter" && ev.target && (ev.target.id === "ed-desc" || ev.target.id === "ed-newcat" || ev.target.id === "ed-due")) { ev.preventDefault(); saveEditor(); }
+});
 
-/* ===================== Render ===================== */
-function render(){
-  const root=document.getElementById("root");root.innerHTML="";
-  if(!state.haveGrist&&!state.demoMode){root.innerHTML='<div class="notice"><h2>Open this inside Grist</h2><p>Add it as a custom widget on your tasks table, grant <b>Full</b> access, and map the columns.</p></div>';return;}
-  const head=el("div","head");
-  head.appendChild(Object.assign(el("h1"),{textContent:"My Work Queue"}));
-  const hright=el("div","head-right");
-  if(state.demoMode){const db=el("span","demobadge");db.textContent="DEMO \u2014 fake IL/N.D.Ill. data";hright.appendChild(db);}
-  const hk=el("button","hkbtn");hk.textContent="?";hk.title="Keyboard shortcuts";hk.setAttribute("aria-pressed",state.railOpen?"true":"false");hk.onclick=()=>{state.railOpen=!state.railOpen;persist();render();};hright.appendChild(hk);
-  const newBtn=el("button","newbtn");newBtn.textContent="\uFF0B New task";
-  newBtn.onclick=()=>{state.creating=true;state.newDraft=null;render();};
-  hright.appendChild(newBtn);head.appendChild(hright);
-  root.appendChild(head);
-  root.appendChild(Object.assign(el("p","sub"),{textContent:"Your personal tasks \u2014 filter by project and work through a few at a time."}));
+/* ---- drag & drop (matrix) ---- */
+function quadOf(el) { return el && el.closest ? el.closest(".quad") : null; }
+document.addEventListener("dragstart", (ev) => {
+  const chip = ev.target && ev.target.closest ? ev.target.closest(".chip[draggable]") : null;
+  if (!chip) return;
+  state.dragId = Number(chip.getAttribute("data-id"));
+  try { ev.dataTransfer.setData("text/plain", String(state.dragId)); ev.dataTransfer.effectAllowed = "move"; } catch (e) { /* ignore */ }
+  setTimeout(() => chip.classList.add("dragging"), 0);
+});
+document.addEventListener("dragend", () => {
+  state.dragId = null;
+  document.querySelectorAll(".quad.over").forEach(q => q.classList.remove("over"));
+  render();
+});
+document.addEventListener("dragover", (ev) => {
+  const q = quadOf(ev.target);
+  if (!q || state.dragId === null) return;
+  ev.preventDefault();
+  try { ev.dataTransfer.dropEffect = "move"; } catch (e) { /* ignore */ }
+  document.querySelectorAll(".quad.over").forEach(x => { if (x !== q) x.classList.remove("over"); });
+  q.classList.add("over");
+});
+document.addEventListener("drop", (ev) => {
+  const q = quadOf(ev.target);
+  if (!q || state.dragId === null) return;
+  ev.preventDefault();
+  const id = state.dragId;
+  state.dragId = null;
+  q.classList.remove("over");
+  moveTask(id, q.getAttribute("data-urgent") === "true", q.getAttribute("data-important") === "true");
+});
 
-  if(!state.mapped.DueDate||!state.mapped.Title){
-    const c=el("div","controls");
-    c.innerHTML="<b>Map your columns.</b> This widget needs at least <b>Due Date</b> and <b>Title</b>. Optional: <b>Project</b> (assign/filter by project), <b>Recurrence</b> (repeat on completion), Assigned Date, Status, Category, Priority, Description.";
-    root.appendChild(c);return;
-  }
-  if(state.creating)root.appendChild(newTaskForm());
-  // Stats, search, and filters pin together as one sticky header.
-  const sticky=el("div","stickyhead"+(state.headCollapsed?" collapsed":""));
-  sticky.id="stickyhead";
-  sticky.appendChild(statsStrip());
-  sticky.appendChild(searchBox());
-  sticky.appendChild(controls());
-  const tg=el("div","headtoggle");
-  const tb=el("button");
-  tb.textContent=state.headCollapsed?"\u25BE Show filters":"\u25B4 Hide filters";
-  tb.title=state.headCollapsed?"Show search and filters":"Collapse to just the stats";
-  tb.setAttribute("aria-expanded",state.headCollapsed?"false":"true");
-  tb.onclick=()=>{state.headCollapsed=!state.headCollapsed;persist();render();};
-  tg.appendChild(tb);sticky.appendChild(tg);
-  root.appendChild(sticky);
-
-  // Two columns: the task list, and a collapsible hotkey legend beside it.
-  const body=el("div","body"+(state.railOpen?"":" railclosed"));
-  const col=el("div","listcol");
-  root.appendChild(body);
-  body.appendChild(col);
-  body.appendChild(helpRail());
-
-  const all=queueList();
-  const shown=shownList(all);
-  // prune stale selections
-  const shownIds=new Set(shown.map(r=>r.id));
-  Array.from(state.selected).forEach(id=>{if(!shownIds.has(id))state.selected.delete(id);});
-  if(state.selected.size)col.appendChild(bulkBar(shown));
-
-  const meta=el("div","meta");
-  const who=state.projects.length?state.projects.join(", "):"all projects";
-  const cats=state.categories.length?(" \u00b7 "+state.categories.join(", ")):"";
-  const view=statViewActive();
-  if(view){
-    meta.textContent="Showing all "+all.length+" \u201c"+view.label+"\u201d task"+(all.length===1?"":"s")+" \u00b7 "+who+cats;
-  }else{
-    const ts=timingSummary();
-    const tail=" open task"+(all.length===1?"":"s")+" \u00b7 "+who+cats+(ts?" \u00b7 "+ts:"");
-    const pinCount=shown.filter(isPinned).length;
-    const overriding=pinCount&&state.timings.length&&state.timings.indexOf("overdue")<0;
-    const pinNote=pinCount?(" \u00b7 "+pinCount+" pinned"+(overriding?" (shown despite filter)":"")):"";
-    meta.textContent=(state.limit?("Showing "+shown.length+" of "+all.length):("Showing all "+all.length))+tail+pinNote;
-  }
-  col.appendChild(meta);
-
-  // "N reviewed today · show" — only in shuffle, when some are held back
-  if(state.sort==="shuffle"&&!statViewActive()){
-    const held=reviewedInList(all).filter(r=>!isPinned(r));
-    if(held.length||state.showReviewed){
-      const bar=el("div","reviewedbar");
-      const n=reviewedInList(all).filter(r=>!isPinned(r)).length;
-      bar.appendChild(Object.assign(el("span","reviewedbar-txt"),{textContent:n+" reviewed today"+(n?" (hidden from shuffle)":"")}));
-      if(n){
-        const link=el("button","reviewedbar-link");
-        link.textContent=state.showReviewed?"hide":"show";
-        link.onclick=()=>{state.showReviewed=!state.showReviewed;render();};
-        bar.appendChild(link);
-      }
-      if(Object.keys(state.reviewed).length){
-        const clr=el("button","reviewedbar-link");clr.textContent="reset";clr.title="Bring everything back into the shuffle";
-        clr.onclick=()=>{state.reviewed={};state.showReviewed=false;persist();render();};
-        bar.appendChild(clr);
-      }
-      col.appendChild(bar);
-    }
-  }
-
-  const q=el("div","queue");
-  if(!shown.length){
-    const total=state.records.length;
-    const open=state.records.filter(r=>!isDoneOrCancelled(r)).length;
-    let msg;
-    if(total===0) msg="No rows are reaching this widget. Check that it's added on the table that actually holds your tasks, and that this widget's access is set to \u201cFull\u201d in the creator panel (the gear \u2192 Access).";
-    else if(open===0) msg="All "+total+" task"+(total===1?"":"s")+" here are marked complete or cancelled.";
-    else if(statViewActive())msg="No tasks in the \u201c"+statViewActive().label+"\u201d view match your project/category/search filters.";
-    else msg="No tasks match the current project/category/timing filters.";
-    const emptyEl=Object.assign(el("div","empty"),{textContent:msg});
-    q.appendChild(emptyEl);
-    if(total>0&&open>0&&filtersActive()){
-      const acts=el("div","empty-acts");
-      const addAct=(label,fn)=>{const b=el("button","clearlink");b.textContent=label;b.onclick=fn;acts.appendChild(b);};
-      // offer to drop the narrowest filter first, then the blunt reset
-      if(statViewActive())addAct("Clear the \u201c"+statViewActive().label+"\u201d view",()=>{state.statView=null;persist();render();});
-      if(state.search)addAct("Clear search \u201c"+state.search+"\u201d",()=>{state.search="";render();});
-      if(state.projects.length)addAct("Clear project filter",()=>{state.projects=[];persist();render();});
-      if(state.categories.length)addAct("Clear category filter",()=>{state.categories=[];persist();render();});
-      if(state.timings.length&&!statViewActive())addAct("Show all timings",()=>{state.timings=[];state.upWindow=0;persist();render();});
-      addAct("Clear everything",clearFilters);
-      q.appendChild(acts);
-    }
-  }
-  else shown.forEach((r,i)=>q.appendChild(taskCard(r,i)));
-  col.appendChild(q);
-  if(state.undo)col.appendChild(undoToast());
-  attachStickyWatch();
-  syncHeadHeight();
-}
-
-function chipFilter(container,labelText,options,selected){
-  container.appendChild(Object.assign(el("div","ctl-label"),{textContent:labelText}));
-  const pp=el("div","people");
-  if(!options.length)pp.appendChild(Object.assign(el("span","sub"),{textContent:"None defined yet."}));
-  options.forEach(n=>{
-    const chip=el("span","person"+(selected.indexOf(n)>=0?" sel":""));chip.textContent=n;
-    chip.setAttribute("role","button");chip.setAttribute("tabindex","0");chip.setAttribute("aria-pressed",selected.indexOf(n)>=0?"true":"false");
-    chip.onclick=()=>{const i=selected.indexOf(n);if(i>=0)selected.splice(i,1);else selected.push(n);persist();render();};
-    pp.appendChild(chip);
-  });
-  container.appendChild(pp);
-}
-function timingSummary(){
-  if(!state.timings.length)return "";
-  const names={overdue:"overdue",upcoming:"upcoming",ongoing:"ongoing"};
-  let parts=state.timings.map(t=>names[t]||t);
-  let txt=parts.join(" + ");
-  if(state.upWindow>0&&state.timings.indexOf("upcoming")>=0)txt+=" \u2264"+state.upWindow+"d";
-  return txt;
-}
-function filtersActive(){return state.projects.length>0||state.categories.length>0||state.timings.length>0||!!state.statView||state.upWindow>0;}
-function clearFilters(){state.projects=[];state.categories=[];state.timings=[];state.upWindow=0;state.statView=null;persist();render();}
-function controls(){
-  const c=el("div","controls");
-  if(filtersActive()){
-    const bar=el("div","clearbar");
-    const n=[];
-    if(state.projects.length)n.push(state.projects.length+" project"+(state.projects.length===1?"":"s"));
-    if(state.categories.length)n.push(state.categories.length+" categor"+(state.categories.length===1?"y":"ies"));
-    if(statViewActive())n.push("\u201c"+statViewActive().label+"\u201d view");
-    if(!statViewActive()&&state.timings.length)n.push(timingSummary());
-    bar.appendChild(Object.assign(el("span","clearbar-txt"),{textContent:"Filtered by "+n.join(" \u00b7 ")}));
-    const link=el("button","clearlink");link.textContent="Clear filters";link.onclick=clearFilters;
-    bar.appendChild(link);
-    c.appendChild(bar);
-  }
-  // Project filter (canonical list, independent of assignment counts)
-  if(state.mapped.Project)chipFilter(c,"Project (none = all)",knownProjects(),state.projects);
-  // Category filter (canonical list)
-  if(state.mapped.Category)chipFilter(c,"Category (none = all)",knownCategories(),state.categories);
-
-  const row=el("div","ctl-row");
-  // Timing — multi-select: toggle any combination. None selected = show all.
-  const tf=el("div","field");tf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"Show (tap to combine)"}));
-  const viewOn=!!statViewActive();
-  const seg=el("div","pills"+(viewOn?" overridden":""));
-  const toggleTiming=(key)=>{
-    state.statView=null;
-    const i=state.timings.indexOf(key);
-    if(i>=0)state.timings.splice(i,1);else state.timings.push(key);
-    persist();render();
-  };
-  [["overdue","Overdue"],["upcoming","Upcoming"],["ongoing","Ongoing"]].forEach(o=>{
-    const on=!viewOn&&state.timings.indexOf(o[0])>=0;
-    const b=el("button","pill"+(on?" on":""));b.textContent=o[1];
-    b.setAttribute("aria-pressed",on?"true":"false");
-    b.onclick=()=>toggleTiming(o[0]);seg.appendChild(b);
-  });
-  // "All" clears the timing selection (shows every bucket)
-  {const allOn=!viewOn&&!state.timings.length;
-   const b=el("button","pill pill-all"+(allOn?" on":""));b.textContent="All";
-   b.title="Show every timing";b.onclick=()=>{state.statView=null;state.timings=[];persist();render();};seg.appendChild(b);}
-  tf.appendChild(seg);
-  if(viewOn)tf.appendChild(Object.assign(el("div","seg-note"),{textContent:"overridden by the \u201c"+statViewActive().label+"\u201d stat \u2014 tap a timing to exit"}));
-  // window applies whenever "upcoming" is in the mix
-  if(!viewOn&&state.timings.indexOf("upcoming")>=0){
-    const wrow=el("div","upwindow-row");
-    wrow.appendChild(Object.assign(el("span","upwindow-label"),{textContent:"Upcoming due within"}));
-    const WINDOWS=[[0,"Any time"],[7,"7 days"],[14,"14 days"],[30,"30 days"],[60,"60 days"],[90,"90 days"]];
-    const wsel=document.createElement("select");wsel.className="sortsel";
-    WINDOWS.forEach(([v,l])=>wsel.appendChild(opt(String(v),l,state.upWindow===v)));
-    wsel.onchange=()=>{state.upWindow=parseInt(wsel.value,10);persist();render();};
-    wrow.appendChild(wsel);
-    tf.appendChild(wrow);
-  }
-  row.appendChild(tf);
-
-  // Sort
-  const sf=el("div","field");sf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"Order"}));
-  const sel=document.createElement("select");sel.className="sortsel";
-  if(state.mapped.DaysToComplete)sel.appendChild(opt("risk","Urgency (smart)",state.sort==="risk"));
-  sel.appendChild(opt("due","Due date (soonest)",state.sort==="due"));
-  sel.appendChild(opt("overdue","Most overdue first",state.sort==="overdue"));
-  if(state.mapped.AssignedDate){sel.appendChild(opt("assigned-new","Assigned (newest first)",state.sort==="assigned-new"));sel.appendChild(opt("assigned-old","Assigned (oldest first)",state.sort==="assigned-old"));}
-  sel.appendChild(opt("shuffle","\u21BB Shuffle (weighted)",state.sort==="shuffle"));
-  sel.onchange=()=>{state.sort=sel.value;
-    if(sel.value==="shuffle")state.randSeed="s"+Date.now()+"-"+Math.floor(Math.random()*1e6);
-    state.selected.clear();persist();render();};
-  sf.appendChild(sel);
-  // a re-roll button appears only while Shuffle is the active order
-  if(state.sort==="shuffle"){
-    const re=el("button","reroll");re.textContent="\u21BB";re.title="Re-roll \u2014 draw a different weighted set";
-    re.onclick=()=>{state.randSeed="s"+Date.now()+"-"+Math.floor(Math.random()*1e6);state.selected.clear();persist();render();};
-    sf.appendChild(re);
-  }
-  row.appendChild(sf);
-
-  // How many — one stepper; stepping past 10 becomes "All" (no separate toggle)
-  const cf=el("div","field");cf.appendChild(Object.assign(el("div","ctl-label"),{textContent:"How many"}));
-  const st=el("div","stepper");
-  const minus=el("button");minus.textContent="\u2212";minus.disabled=state.limit&&state.count<=1;
-  minus.onclick=()=>{if(!state.limit){state.limit=true;state.count=10;}else if(state.count>1)state.count--;persist();render();};
-  const nspan=el("span","n");nspan.textContent=state.limit?state.count:"All";
-  const plus=el("button");plus.textContent="+";plus.disabled=!state.limit;
-  plus.onclick=()=>{if(state.count>=10){state.limit=false;}else state.count++;persist();render();};
-  st.append(minus,nspan,plus);cf.appendChild(st);row.appendChild(cf);
-
-  c.appendChild(row);
-  return c;
-}
-
-/* ----- create a new task directly from the widget ----- */
-function nfLine(labelText){const r=el("div","nrow");r.appendChild(Object.assign(el("label"),{textContent:labelText}));return r;}
-function newTaskForm(){
-  const d=state.newDraft||(state.newDraft={date:iso(new Date()),time:"09:00",noDue:false,title:"",project:"",status:"",category:"",priority:"",priBool:false,recur:"",dtc:"",description:""});
-  const box=el("div","controls newform");
-  box.appendChild(Object.assign(el("div","ctl-label"),{textContent:"New task"}));
-  // Title
-  {const r=nfLine("Title");const i=document.createElement("input");i.type="text";i.className="ntf";i.placeholder="What needs doing";i.value=d.title;i.oninput=()=>d.title=i.value;r.appendChild(i);box.appendChild(r);}
-  // Due (+ time)
-  {const r=nfLine("Due");
-   const di=document.createElement("input");di.type="date";di.className="ntf small";di.value=d.date;di.disabled=!!d.noDue;
-   di.oninput=()=>d.date=di.value;r.appendChild(di);
-   let ti=null;
-   if(state.dueIsDateTime){ti=document.createElement("input");ti.type="time";ti.className="ntf small";ti.value=d.time;ti.disabled=!!d.noDue;ti.oninput=()=>d.time=ti.value;r.appendChild(ti);}
-   const lab=document.createElement("label");lab.className="nodue-lab";
-   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!d.noDue;
-   cb.onchange=()=>{d.noDue=cb.checked;di.disabled=cb.checked;if(ti)ti.disabled=cb.checked;};
-   lab.append(cb,document.createTextNode(" No due date (ongoing)"));
-   r.appendChild(lab);
-   box.appendChild(r);}
-  // Project
-  if(state.mapped.Project){
-    const r=nfLine("Project");
-    const projs=knownProjects();const ADD_SENTINEL="__add_new__";
-    const sel=document.createElement("select");sel.className="ntf";
-    sel.appendChild(opt("","— none —",!d.project));
-    projs.forEach(p=>sel.appendChild(opt(p,p,p===d.project)));
-    sel.appendChild(opt(ADD_SENTINEL,"＋ Add new project…",false));
-    sel.onchange=()=>{if(sel.value!==ADD_SENTINEL){d.project=sel.value;addRow.style.display="none";}else{addRow.style.display="flex";addInp.focus();}};
-    r.appendChild(sel);
-    const addRow=el("div");addRow.style.cssText="display:none;flex:1;gap:6px;display:none;align-items:center;";
-    const addInp=document.createElement("input");addInp.type="text";addInp.placeholder="New project name…";addInp.style.cssText="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line-strong);border-radius:6px;min-width:0;";
-    addInp.oninput=()=>{d.project=addInp.value.trim();};
-    addRow.appendChild(addInp);r.appendChild(addRow);
-    box.appendChild(r);
-  }
-  // Status
-  if(state.mapped.Status){const r=nfLine("Status");const s=document.createElement("select");s.className="ntf small";s.appendChild(opt("","\u2014 none \u2014",d.status===""));statusOptions().forEach(v=>s.appendChild(opt(v,v,v===d.status)));s.onchange=()=>d.status=s.value;r.appendChild(s);box.appendChild(r);}
-  // Category
-  if(state.mapped.Category){
-    const r=nfLine("Category");const cats=knownCategories();const ADD_SENTINEL="__add_new_cat__";
-    const sel=document.createElement("select");sel.className="ntf";
-    sel.appendChild(opt("","— none —",!d.category));
-    cats.forEach(c=>sel.appendChild(opt(c,c,c===d.category)));
-    sel.appendChild(opt(ADD_SENTINEL,"＋ Add new category…",false));
-    sel.onchange=()=>{if(sel.value!==ADD_SENTINEL){d.category=sel.value;addCatRow.style.display="none";}else{addCatRow.style.display="flex";addCatInp.focus();}};
-    r.appendChild(sel);
-    const addCatRow=el("div");addCatRow.style.cssText="display:none;flex:1;gap:6px;align-items:center;margin-top:4px;";
-    const addCatInp=document.createElement("input");addCatInp.type="text";addCatInp.placeholder="New category name…";addCatInp.style.cssText="flex:1;font:inherit;padding:5px 8px;border:1px solid var(--line-strong);border-radius:6px;min-width:0;";
-    addCatInp.oninput=()=>{d.category=addCatInp.value.trim();};
-    addCatRow.appendChild(addCatInp);r.appendChild(addCatRow);
-    box.appendChild(r);
-  }
-  // Priority
-  if(state.mapped.Priority){
-    const r=nfLine("Priority");
-    const s=document.createElement("select");s.className="ntf small";
-    s.appendChild(opt("","\u2014 none \u2014",!d.priority));
-    PRIORITIES.forEach(p=>s.appendChild(opt(p,p,d.priority===p)));
-    s.onchange=()=>d.priority=s.value;
-    r.appendChild(s);box.appendChild(r);
-  }
-  // Recurrence
-  if(state.mapped.Recurrence){const r=nfLine("Repeat");const i=document.createElement("input");i.type="number";i.min="1";i.className="ntf small";i.placeholder="days";i.value=d.recur;i.oninput=()=>d.recur=i.value;r.appendChild(i);r.appendChild(Object.assign(el("span"),{textContent:"days (blank = no repeat)"}));box.appendChild(r);}
-  // Description
-  if(state.mapped.DaysToComplete){const r=nfLine("Est. work");const i=document.createElement("input");i.type="number";i.min="0";i.step="0.5";i.className="ntf small";i.placeholder="days";i.value=d.dtc||"";i.oninput=()=>d.dtc=i.value;r.appendChild(i);r.appendChild(Object.assign(el("span"),{textContent:"days of work (optional)"}));box.appendChild(r);}
-  if(state.mapped.Description){const r=nfLine("Note");const t=document.createElement("textarea");t.className="ntf";t.style.minHeight="52px";t.value=d.description;t.oninput=()=>d.description=t.value;r.appendChild(t);box.appendChild(r);}
-  // Actions
-  const acts=el("div","nform-actions");
-  const save=el("button","fe-save");save.textContent="Create task";save.onclick=submitNewTask;
-  const cancel=el("button","fe-cancel");cancel.textContent="Cancel";cancel.onclick=()=>{state.creating=false;state.newDraft=null;render();};
-  acts.append(save,cancel);box.appendChild(acts);
-  return box;
-}
-function submitNewTask(){
-  const d=state.newDraft||{};
-  if(!d.title||!d.title.trim()){alert("Give the task a title.");return;}
-  // A task with no due date is valid: it becomes an ongoing task.
-  const fields={};
-  fields[state.cols.Title]=d.title.trim();
-  fields[state.cols.DueDate]=(d.noDue||!d.date)?null:encodeDue(d.date,state.dueIsDateTime?(d.time||"09:00"):null);
-  if(state.mapped.Project&&d.project&&d.project.trim())fields[state.cols.Project]=d.project.trim();
-  if(state.mapped.Status&&d.status)fields[state.cols.Status]=d.status;
-  if(state.mapped.Category&&d.category&&d.category.trim())fields[state.cols.Category]=encodeMulti([d.category.trim()],state.catMulti);
-  if(state.mapped.Priority&&d.priority&&PRIORITIES.indexOf(d.priority)>=0)fields[state.cols.Priority]=d.priority;
-  if(state.mapped.DaysToComplete&&d.dtc!==""&&d.dtc!==undefined&&d.dtc!==null){const n=Number(d.dtc);if(isFinite(n)&&n>=0)fields[state.cols.DaysToComplete]=n;}
-  if(state.mapped.Recurrence){const n=parseInt(d.recur,10);if(n>=1)fields[state.cols.Recurrence]=n;}
-  if(state.mapped.Description&&d.description&&d.description.trim())fields[state.cols.Description]=d.description.trim();
-  if(state.mapped.AssignedDate)fields[state.cols.AssignedDate]=encodeDateObj(new Date());
-  state.creating=false;state.newDraft=null;
-  Promise.resolve(createTask(fields)).catch(()=>{});
+/* ===================== Boot ===================== */
+let demoRows = [], demoNextId = 1;
+function demoIngest() {
+  const identity = {}; FIELDS.forEach(n => { identity[n] = n; });
+  ingest(demoRows, identity);
+  state.loaded = true;
   render();
 }
 
-/* ----- task card (editable, like the calendar's line items) ----- */
-function taskCard(r,idx){
-  const kind=classify(r);
-  const expanded=state.expandedRows.has(r.id);
-  const tier=overdueTier(r);
-  const pinned=isPinned(r);
-  const editing=state.editingRow===r.id;
-  const row=el("div","row "+kind+(expanded?" expanded":"")+(tier?" od"+tier:"")+(pinned?" pinned":"")+(isUndated(r)?" ongoing-row":"")+((state.sort==="shuffle"&&state.showReviewed&&isReviewedToday(r)&&!isPinned(r))?" reviewed-dim":"")+(state.focusIdx===idx?" kfocus":""));
-  row.dataset.idx=idx;
-  if(!tier)row.style.borderLeftColor=stripeColor(r,kind);
-
-  // bulk-select checkbox
-  const cbw=el("div","cbwrap");
-  const cb=document.createElement("input");cb.type="checkbox";cb.className="rowcb";
-  cb.checked=state.selected.has(r.id);
-  cb.onclick=(e)=>{e.stopPropagation();if(cb.checked)state.selected.add(r.id);else state.selected.delete(r.id);render();};
-  cbw.appendChild(cb);row.appendChild(cbw);
-
-  row.appendChild(dueCell(r));
-
-  const main=el("div","main");
-  const top=el("div","topline");
-  const t=timingOf(r);const dd=daysDiff(r);
-  if(t==="ongoing"){
-    const ob=Object.assign(el("span","badge ongoing"),{textContent:"\u221E Ongoing"});
-    ob.title="No due date \u2014 tracked, but never treated as urgent.";
-    top.appendChild(ob);
-  }
-  else if(t==="overdue"){
-    const od=overdueDays(r);
-    const lbl=["","Overdue","Overdue","Badly overdue","CRITICALLY OVERDUE"][tier];
-    top.appendChild(Object.assign(el("span","badge over od"+tier),{textContent:lbl+" \u00b7 "+od+"d"}));
-    if(pinned){const pb=Object.assign(el("span","badge pin"),{textContent:"\u{1F4CC} pinned"});
-      pb.title="Critically overdue \u2014 always shown, regardless of filters or shuffle.";top.appendChild(pb);}
-  }
-  else if(t==="today")top.appendChild(Object.assign(el("span","badge today"),{textContent:"Due today"}));
-  else top.appendChild(Object.assign(el("span","badge up"),{textContent:"In "+dd+" day"+(dd===1?"":"s")}));
-  if(state.sort==="shuffle"&&isReviewedToday(r)&&!isPinned(r)){
-    top.appendChild(Object.assign(el("span","badge reviewed"),{textContent:"\u2713 reviewed today"}));
-  }
-  if(isAtRisk(r)){const sl=slackDays(r);
-    top.appendChild(Object.assign(el("span","badge risk"),{textContent:"\u26A0 At risk"+(sl<0?(" \u00b7 "+Math.abs(sl)+"d short"):"")}));}
-  top.appendChild(Object.assign(el("span","title"+(kind==="complete"?" done":"")),{textContent:(kind==="complete"?"\u2713 ":"")+(r.title||"(untitled)")}));
-  main.appendChild(top);
-
-  if(state.mapped.AssignedDate&&r.assignedDate)main.appendChild(Object.assign(el("div","asgdate"),{textContent:"Assigned "+fmtShortDate(r.assignedDate)}));
-
-  // Tags are read-only now; all editing goes through the single Edit panel.
-  const tags=el("div","tags");
-  if(state.mapped.Project){
-    recProj(r).forEach(p=>{if(p===NO_PROJECT)return;tags.appendChild(Object.assign(el("span","tag proj"),{textContent:p}));});
-  }
-  if(state.mapped.Category){
-    recCats(r).forEach(c=>{if(c===NO_CAT)return;const x=el("span","tag cat");x.style.background=catColor(c);x.textContent=c;tags.appendChild(x);});
-  }
-  if(state.mapped.Priority){
-    const p=normPriority(r.priority);
-    if(p)tags.appendChild(Object.assign(el("span","tag pri pri-"+p.toLowerCase()),{textContent:"\u25B2 "+p}));
-  }
-  if(state.mapped.Recurrence){
-    const days=parseRecurDays(r.recurrence);
-    if(days)tags.appendChild(Object.assign(el("span","tag recur"),{textContent:"\u21BB "+fmtRecurDays(days)}));
-  }
-  if(tags.children.length)main.appendChild(tags);
-
-  const hasDesc=r.description!==null&&r.description!==undefined&&String(r.description).trim()!=="";
-  if(state.mapped.Description&&hasDesc&&!editing){
-    const d=el("div","desc"+(expanded?" full":""));d.textContent=String(r.description);main.appendChild(d);
-    main.appendChild(Object.assign(el("div","descmore"),{textContent:expanded?"Show less \u25B4":"Show more \u25BE"}));
-  }
-
-  // The one editor.
-  if(editing)main.appendChild(editPanel(r));
-
-  row.appendChild(main);
-  if(state.mapped.Status)row.appendChild(statusControl(r,kind));
-  row.appendChild(editBtn(r));
-  row.appendChild(dupBtn(r));
-  row.appendChild(snoozeControl(r));
-  row.appendChild(deleteBtn(r));
-
-  row.onclick=()=>{if(!editing){if(expanded)state.expandedRows.delete(r.id);else state.expandedRows.add(r.id);render();}selectInGrist(r.id);};
-  return row;
-}
-function editBtn(r){
-  const b=el("button","editbtn"+(state.editingRow===r.id?" on":""));
-  b.textContent="\u270E";
-  b.title="Edit this task";
-  b.setAttribute("aria-label","Edit task: "+(r.title||"untitled"));
-  b.onclick=(e)=>{e.stopPropagation();
-    if(state.editingRow===r.id){state.editingRow=null;}
-    else{clearTransient();state.editingRow=r.id;}
-    render();};
-  return b;
-}
-
-/* ----- editors (ported from the calendar) ----- */
-/* ---- Unified edit panel: every field in one place, one Save. ----
-   Replaces the old per-field pencil chips. Writes only fields that changed. */
-function editPanel(r){
-  const ed=el("div","editpanel");
-  ["click","mousedown"].forEach(ev=>ed.addEventListener(ev,e=>e.stopPropagation()));
-
-  // draft holds the pending values; nothing is written until Save
-  const d={
-    title: r.title||"",
-    date:  r.due?(pad4(r.due.y)+"-"+pad2(r.due.mo+1)+"-"+pad2(r.due.d)):"",
-    time:  (r.due&&r.due.minuteOfDay>=0)?(pad2(Math.floor(r.due.minuteOfDay/60))+":"+pad2(r.due.minuteOfDay%60)):"09:00",
-    noDue: !r.due,
-    status: (r.status===null||r.status===undefined)?"":String(r.status),
-    project: recProj(r).find(v=>v!==NO_PROJECT)||"",
-    cats: recCats(r).filter(c=>c!==NO_CAT),
-    priority: normPriority(r.priority)||"",
-    recur: (parseRecurDays(r.recurrence)||""),
-    dtc: (daysToComplete(r)===null?"":daysToComplete(r)),
-    description: (r.description===null||r.description===undefined)?"":String(r.description),
-  };
-
-  const row=(label)=>{const x=el("div","ep-row");x.appendChild(Object.assign(el("label"),{textContent:label}));return x;};
-
-  // Title
-  {const x=row("Title");
-   const i=document.createElement("input");i.type="text";i.className="ep-in";i.value=d.title;i.placeholder="Task title\u2026";
-   i.oninput=()=>d.title=i.value;x.appendChild(i);ed.appendChild(x);
-   requestAnimationFrame(()=>i.focus());}
-
-  // Due date (+ optional time) + no-due-date
-  {const x=row("Due");
-   const di=document.createElement("input");di.type="date";di.className="ep-in ep-sm";di.value=d.date;di.disabled=d.noDue;
-   di.oninput=()=>d.date=di.value;x.appendChild(di);
-   let ti=null;
-   if(state.dueIsDateTime){ti=document.createElement("input");ti.type="time";ti.className="ep-in ep-sm";ti.value=d.time;ti.disabled=d.noDue;
-     ti.oninput=()=>d.time=ti.value;x.appendChild(ti);}
-   const sc=el("div","ep-quick");
-   [["+1d",1],["+7d",7],["+30d",30]].forEach(([lab,n])=>{const b=el("button");b.type="button";b.textContent=lab;
-     b.onclick=()=>{if(d.noDue)return;const base=d.date?d.date.split("-").map(Number):null;
-       const dt=base?new Date(base[0],base[1]-1,base[2]):new Date();dt.setDate(dt.getDate()+n);
-       d.date=iso(dt);di.value=d.date;};sc.appendChild(b);});
-   x.appendChild(sc);
-   const lab=document.createElement("label");lab.className="ep-check";
-   const cb=document.createElement("input");cb.type="checkbox";cb.checked=d.noDue;
-   cb.onchange=()=>{d.noDue=cb.checked;di.disabled=cb.checked;if(ti)ti.disabled=cb.checked;};
-   lab.append(cb,document.createTextNode(" No due date (ongoing)"));
-   x.appendChild(lab);
-   ed.appendChild(x);}
-
-  // Status
-  if(state.mapped.Status){const x=row("Status");
-   const s=document.createElement("select");s.className="ep-in ep-sm";
-   s.appendChild(opt("","\u2014 none \u2014",!d.status));
-   statusOptions().forEach(v=>s.appendChild(opt(v,v,v===d.status)));
-   s.onchange=()=>d.status=s.value;x.appendChild(s);ed.appendChild(x);}
-
-  // Project
-  if(state.mapped.Project){const x=row("Project");
-   const ADD="__add__";
-   const s=document.createElement("select");s.className="ep-in";
-   s.appendChild(opt("","\u2014 none \u2014",!d.project));
-   knownProjects().forEach(p=>s.appendChild(opt(p,p,p===d.project)));
-   s.appendChild(opt(ADD,"\uFF0B Add new project\u2026",false));
-   const ai=document.createElement("input");ai.type="text";ai.className="ep-in ep-add";ai.placeholder="New project name\u2026";ai.style.display="none";
-   ai.oninput=()=>d.project=ai.value.trim();
-   s.onchange=()=>{if(s.value===ADD){ai.style.display="";ai.focus();d.project=ai.value.trim();}
-     else{ai.style.display="none";d.project=s.value;}};
-   x.appendChild(s);x.appendChild(ai);ed.appendChild(x);}
-
-  // Category (multi if the column is a ChoiceList)
-  if(state.mapped.Category){const x=row("Category");
-   const wrap=el("div","ep-chips");
-   const sel=new Set(d.cats);
-   knownCategories().forEach(c=>{
-     const chip=el("button","pchip"+(sel.has(c)?" sel":""));chip.type="button";chip.textContent=c;
-     chip.onclick=()=>{
-       if(sel.has(c))sel.delete(c);
-       else{if(!state.catMulti)sel.clear();sel.add(c);}
-       d.cats=Array.from(sel);
-       wrap.querySelectorAll(".pchip").forEach(n=>n.classList.toggle("sel",sel.has(n.textContent)));
-     };
-     wrap.appendChild(chip);
-   });
-   x.appendChild(wrap);ed.appendChild(x);}
-
-  // Priority (fixed three)
-  if(state.mapped.Priority){const x=row("Priority");
-   const wrap=el("div","ep-chips");
-   PRIORITIES.forEach(p=>{
-     const chip=el("button","pchip pri-"+p.toLowerCase()+(d.priority===p?" sel":""));chip.type="button";chip.textContent=p;
-     chip.onclick=()=>{d.priority=(d.priority===p)?"":p;
-       wrap.querySelectorAll(".pchip").forEach(n=>n.classList.toggle("sel",n.textContent===d.priority));};
-     wrap.appendChild(chip);
-   });
-   x.appendChild(wrap);ed.appendChild(x);}
-
-  // Days to complete
-  if(state.mapped.DaysToComplete){const x=row("Est. work");
-   const i=document.createElement("input");i.type="number";i.min="0";i.step="0.5";i.className="ep-in ep-sm";i.value=d.dtc;i.placeholder="days";
-   i.oninput=()=>d.dtc=i.value;x.appendChild(i);
-   x.appendChild(Object.assign(el("span","ep-hint"),{textContent:"days of work"}));ed.appendChild(x);}
-
-  // Recurrence
-  if(state.mapped.Recurrence){const x=row("Repeat");
-   const i=document.createElement("input");i.type="number";i.min="1";i.className="ep-in ep-sm";i.value=d.recur;i.placeholder="days";
-   i.oninput=()=>d.recur=i.value;x.appendChild(i);
-   x.appendChild(Object.assign(el("span","ep-hint"),{textContent:"days (blank = no repeat)"}));ed.appendChild(x);}
-
-  // Description
-  if(state.mapped.Description){const x=row("Note");
-   const t=document.createElement("textarea");t.className="ep-in ep-ta";t.value=d.description;t.placeholder="Add a note\u2026";
-   t.oninput=()=>d.description=t.value;x.appendChild(t);ed.appendChild(x);}
-
-  // Actions
-  const acts=el("div","ep-actions");
-  const save=el("button","fe-save");save.type="button";save.textContent="Save";
-  save.onclick=()=>{
-    state.editingRow=null;
-    const restore=undoableFieldChange([r.id]);
-    let changed=false;
-
-    // Title
-    const nt=d.title.trim();
-    if(nt&&nt!==(r.title||"")){setTitle(r.id,nt);changed=true;}
-
-    // Due date — compare on components, not the raw timestamp, so a DateTime
-    // column doesn't register a phantom change every time the panel opens.
-    const hadDue=!!r.due;
-    if(d.noDue||!d.date){
-      if(hadDue){setDue(r.id,null);changed=true;}
-    }else{
-      const curDate=hadDue?(pad4(r.due.y)+"-"+pad2(r.due.mo+1)+"-"+pad2(r.due.d)):"";
-      const curTime=(hadDue&&r.due.minuteOfDay>=0)?(pad2(Math.floor(r.due.minuteOfDay/60))+":"+pad2(r.due.minuteOfDay%60)):"";
-      const newTime=state.dueIsDateTime?(d.time||"09:00"):"";
-      if(d.date!==curDate||(state.dueIsDateTime&&newTime!==curTime)){
-        setDue(r.id,encodeDue(d.date,state.dueIsDateTime?(d.time||"09:00"):null));changed=true;
-      }
-    }
-
-    // Status
-    if(state.mapped.Status){
-      const cur=(r.status===null||r.status===undefined)?"":String(r.status);
-      if(d.status!==cur){setStatus(r.id,d.status||null);changed=true;}
-    }
-    // Project
-    if(state.mapped.Project){
-      const cur=recProj(r).find(v=>v!==NO_PROJECT)||"";
-      if(d.project!==cur){setProject(r.id,d.project?[d.project]:[]);changed=true;}
-    }
-    // Category
-    if(state.mapped.Category){
-      const cur=recCats(r).filter(c=>c!==NO_CAT);
-      if(cur.slice().sort().join("|")!==d.cats.slice().sort().join("|")){setCategory(r.id,d.cats);changed=true;}
-    }
-    // Priority
-    if(state.mapped.Priority){
-      const cur=normPriority(r.priority)||"";
-      if(d.priority!==cur){setPriority(r.id,d.priority||null);changed=true;}
-    }
-    // Days to complete
-    if(state.mapped.DaysToComplete){
-      const cur=daysToComplete(r);
-      const nv=(d.dtc===""||d.dtc===null)?null:Number(d.dtc);
-      if((nv===null)!==(cur===null)||(nv!==null&&nv!==cur)){setDaysToComplete(r.id,nv);changed=true;}
-    }
-    // Recurrence
-    if(state.mapped.Recurrence){
-      const cur=parseRecurDays(r.recurrence);
-      const nv=(d.recur===""||d.recur===null)?null:parseInt(d.recur,10);
-      if((nv===null)!==(cur===null)||(nv!==null&&nv!==cur)){setRecurrence(r.id,(nv&&nv>=1)?nv:null);changed=true;}
-    }
-    // Description
-    if(state.mapped.Description){
-      const cur=(r.description===null||r.description===undefined)?"":String(r.description);
-      if(d.description!==cur){setDescription(r.id,d.description);changed=true;}
-    }
-
-    if(changed){markReviewed(r.id);pushUndo("Edited \u201c"+(nt||r.title||"task")+"\u201d",restore);}
-    render();
-  };
-  const cancel=el("button","fe-cancel");cancel.type="button";cancel.textContent="Cancel";
-  cancel.onclick=()=>{state.editingRow=null;render();};
-  acts.append(save,cancel);ed.appendChild(acts);
-  return ed;
-}
-
-function clearTransient(){state.openDateRow=null;state.openStatusRow=null;state.openSnoozeRow=null;state.openDtcRow=null;state.editingRow=null;}
-function openInlineEditor(which,id){clearTransient();state.editingRow=id;render();}
-
-async function deleteTask(rowId,title){
-  const label=title&&String(title).trim()?"\u201c"+String(title).trim()+"\u201d":"this task";
-  if(!confirm("Delete "+label+"?"))return;
-  const r=state.records.find(x=>x.id===rowId);
-  const snap=r?[{fields:rawFieldsOf(r)}]:[];
-  try{await grist.selectedTable.destroy(rowId);}
-  catch(e){try{const tid=await grist.selectedTable.getTableId();await grist.docApi.applyUserActions([["RemoveRecord",tid,rowId]]);}
-  catch(e2){console.error(e2);alert("Could not delete the task. The widget needs full (read & write) access.");return;}}
-  pushUndo("Deleted "+label,()=>recreateRecords(snap));
-}
-function snoozeControl(r){
-  const w=el("div","snoozewrap");
-  const b=el("button","snoozebtn");b.textContent="\u23F1";b.title="Snooze \u2014 push this out without touching the real deadline";
-  b.setAttribute("aria-label","Snooze task: "+(r.title||"untitled"));
-  b.onclick=(e)=>{e.stopPropagation();const was=state.openSnoozeRow===r.id;clearTransient();state.openSnoozeRow=was?null:r.id;render();};
-  w.appendChild(b);
-  if(state.openSnoozeRow===r.id){
-    const m=el("div","snoozemenu");m.onclick=e=>e.stopPropagation();
-    const add=(label,days)=>{const it=el("button","statusitem");it.textContent=label;
-      it.onclick=()=>{state.openSnoozeRow=null;snoozeTask(r,days);render();};m.appendChild(it);};
-    add("Tomorrow",1);
-    add("In 3 days",3);
-    add("Next week",7);
-    add("Next Monday",nextMondayDays());
-    add("In 2 weeks",14);
-    w.appendChild(m);
-  }
-  return w;
-}
-function dtcEditor(r){
-  const ed=el("div","dateeditor");["click","mousedown"].forEach(ev=>ed.addEventListener(ev,e=>e.stopPropagation()));
-  ed.appendChild(Object.assign(el("div","dtc-hd"),{textContent:"Days of work needed"}));
-  const inp=document.createElement("input");inp.type="number";inp.min="0";inp.max="365";inp.step="0.5";
-  const cur=daysToComplete(r);inp.value=(cur===null)?"":cur;
-  ed.appendChild(inp);
-  const qs=el("div","de-shortcuts");
-  [0.5,1,2,3,5,10].forEach(n=>{const b=el("button");b.textContent=n+"d";b.onclick=()=>{inp.value=n;};qs.appendChild(b);});
-  ed.appendChild(qs);
-  const acts=el("div","de-actions");
-  const save=el("button","de-save");save.textContent="Save";
-  save.onclick=()=>{state.openDtcRow=null;const v=inp.value===""?null:Number(inp.value);setDaysToComplete(r.id,(v!==null&&isFinite(v)&&v>=0)?v:null);render();};
-  const clr=el("button","de-cancel");clr.textContent="Clear";clr.onclick=()=>{state.openDtcRow=null;setDaysToComplete(r.id,null);render();};
-  const cancel=el("button","de-cancel");cancel.textContent="Cancel";cancel.onclick=()=>{state.openDtcRow=null;render();};
-  acts.append(save,clr,cancel);ed.appendChild(acts);
-  return ed;
-}
-function duplicateTask(r){
-  const f=rawFieldsOf(r);
-  if(state.cols.Title)f[state.cols.Title]=(r.title||"Untitled")+" (copy)";
-  if(state.cols.Status)delete f[state.cols.Status];              // new copy starts open
-  if(state.cols.CompletedDate)delete f[state.cols.CompletedDate];
-  if(state.cols.AssignedDate)f[state.cols.AssignedDate]=encodeDateObj(new Date());
-  Promise.resolve(createTask(f)).catch(()=>{});
-}
-function dupBtn(r){
-  const b=el("button","dupbtn");b.title="Duplicate this task";b.textContent="\u29C9";
-  b.setAttribute("aria-label","Duplicate task: "+(r.title||"untitled"));
-  b.onclick=(e)=>{e.stopPropagation();duplicateTask(r);};
-  return b;
-}
-function deleteBtn(r){
-  const b=el("button","delbtn");b.title="Delete this task";b.textContent="\u{1F5D1}";
-  b.setAttribute("aria-label","Delete task: "+(r.title||"untitled"));
-  b.onclick=(e)=>{e.stopPropagation();deleteTask(r.id,r.title);};
-  return b;
-}
-
-function dueCell(r){
-  const wrap=el("div","duewrap");
-  const due=r.due;
-  const label=due?(due.timeStr?due.timeStr:fmtShortDate(due)):"No date";
-  const btn=el("button","time editable"+(due?"":" nodate"));
-  btn.title=due?"Click to change or clear the due date":"No due date \u2014 click to set one";
-  btn.innerHTML=esc(label)+' <span class="pen">\u270E</span>';
-  btn.onclick=(e)=>{e.stopPropagation();const was=state.openDateRow===r.id;clearTransient();state.openDateRow=was?null:r.id;render();};
-  wrap.appendChild(btn);
-
-  // --- days to complete (editable) + runway readout ---
-  if(state.mapped.DaysToComplete){
-    const need=daysToComplete(r);
-    const risk=isAtRisk(r);
-    const dtc=el("button","dtc"+(risk?" atrisk":"")+(need===null?" unset":""));
-    dtc.title="Estimated days of work needed \u2014 click to change";
-    dtc.textContent=(need===null)?"\uFF0B est." : ("\u{1F6E0} "+need+"d work");
-    dtc.onclick=(e)=>{e.stopPropagation();const was=state.openDtcRow===r.id;clearTransient();state.openDtcRow=was?null:r.id;render();};
-    wrap.appendChild(dtc);
-
-    if(need!==null&&hasRealDeadline(r)){
-      const s=slackDays(r);
-      const line=el("div","runway");
-      if(timingOf(r)==="overdue"){line.className="runway over";line.textContent="overdue";}
-      else if(s<0){line.className="runway short";line.textContent=Math.abs(s)+"d short";}
-      else if(s===0){line.className="runway tight";line.textContent="no slack";}
-      else{line.className="runway ok";line.textContent=s+"d slack";}
-      wrap.appendChild(line);
-    }
-    if(state.openDtcRow===r.id)wrap.appendChild(dtcEditor(r));
-  }
-
-  if(state.openDateRow===r.id)wrap.appendChild(dateEditor(r));
-  return wrap;
-}
-function shiftDateInput(input,n){const b=input.value?input.value.split("-").map(Number):null;const d=b?new Date(b[0],b[1]-1,b[2]):new Date();d.setDate(d.getDate()+n);input.value=iso(d);}
-function dateEditor(r){
-  const ed=el("div","dateeditor");["click","mousedown"].forEach(ev=>ed.addEventListener(ev,e=>e.stopPropagation()));
-  const due=r.due||todayDue();
-  const dIn=document.createElement("input");dIn.type="date";
-  dIn.value=r.due?(pad4(due.y)+"-"+pad2(due.mo+1)+"-"+pad2(due.d)):"";   // blank when undated
-  ed.appendChild(dIn);
-  let tIn=null;
-  if(state.dueIsDateTime){tIn=document.createElement("input");tIn.type="time";const mod=due.minuteOfDay>=0?due.minuteOfDay:540;tIn.value=pad2(Math.floor(mod/60))+":"+pad2(mod%60);ed.appendChild(tIn);}
-  const sc=el("div","de-shortcuts");
-  [["+1d",1,"Next day"],["+7d",7,"In 7 days"],["+14d",14,"In 14 days"],["+30d",30,"In 30 days"]].forEach(o=>{const b=el("button");b.textContent=o[0];b.title=o[2];b.onclick=()=>shiftDateInput(dIn,o[1]);sc.appendChild(b);});
-  ed.appendChild(sc);
-  // Explicit "no due date" — an ongoing task, tracked but never urgent.
-  const none=el("button","de-none"+(r.due?"":" on"));
-  none.textContent="\u221E No due date \u2014 ongoing";
-  none.title="Track this without a deadline. It will never be flagged overdue or pinned.";
-  none.onclick=()=>{state.openDateRow=null;setDue(r.id,null);markReviewed(r.id);render();};
-  ed.appendChild(none);
-  const acts=el("div","de-actions");
-  const save=el("button","de-save");save.textContent="Save";
-  save.onclick=()=>{
-    state.openDateRow=null;
-    // A blank date field now means "no due date" rather than a silent no-op.
-    if(!dIn.value)setDue(r.id,null);
-    else setDue(r.id,encodeDue(dIn.value,tIn?tIn.value:null));
-    markReviewed(r.id);
-    render();
-  };
-  const cancel=el("button","de-cancel");cancel.textContent="Cancel";cancel.onclick=()=>{state.openDateRow=null;render();};
-  acts.append(save,cancel);ed.appendChild(acts);return ed;
-}
-
-function statusOptions(){
-  if(state.choiceStatus.length)return state.choiceStatus;
-  const s=new Set();state.records.forEach(r=>{const v=r.status;if(v!==null&&v!==undefined&&String(v).trim()!=="")s.add(String(v));});return Array.from(s).sort((a,b)=>a.localeCompare(b));
-}
-function statusControl(r,kind){
-  const wrap=el("div","statuswrap");
-  const has=r.status!==null&&r.status!==undefined&&String(r.status).trim()!=="";
-  const pill=el("button","statuspill"+(kind==="complete"||kind==="ready"?" is-complete":""));
-  pill.innerHTML=esc(has?String(r.status):"Set status")+' <span class="pcaret">\u25BE</span>';
-  pill.onclick=(e)=>{e.stopPropagation();const was=state.openStatusRow===r.id;clearTransient();state.openStatusRow=was?null:r.id;render();};
-  wrap.appendChild(pill);
-  if(state.openStatusRow===r.id){
-    const menu=el("div","statusmenu");menu.onclick=e=>e.stopPropagation();
-    const opts=statusOptions();
-    if(!opts.length)menu.appendChild(Object.assign(el("div","empty"),{textContent:"No status values yet."}));
-    opts.forEach(s=>{const it=el("button","statusitem"+(String(r.status)===s?" current":""));it.textContent=s;
-      it.onclick=()=>{state.openStatusRow=null;const restore=undoableFieldChange([r.id]);setStatus(r.id,s);markReviewed(r.id);
-        pushUndo("Set \u201c"+(r.title||"task")+"\u201d to "+s,restore);};menu.appendChild(it);});
-    if(has){const clr=el("button","statusitem clear");clr.textContent="Clear status";clr.onclick=()=>{state.openStatusRow=null;setStatus(r.id,null);render();};menu.appendChild(clr);}
-    wrap.appendChild(menu);
-  }
-  return wrap;
-}
-
-function fieldEditShell(){const ed=el("div","fieldedit");["click","mousedown"].forEach(ev=>ed.addEventListener(ev,e=>e.stopPropagation()));return ed;}
-function knownProjects(){
-  if(state.choiceProject.length)return state.choiceProject;
-  return uniqSorted([].concat.apply([],state.records.map(recProj))).filter(v=>v!==NO_PROJECT);
-}
-function knownCategories(){
-  if(state.choiceCategory.length)return state.choiceCategory;
-  return uniqSorted([].concat.apply([],state.records.map(recCats))).filter(c=>c!==NO_CAT);
-}
-function feActions(onSave,onCancel){const a=el("div","fe-actions");const s=el("button","fe-save");s.textContent="Save";s.onclick=onSave;const c=el("button","fe-cancel");c.textContent="Cancel";c.onclick=onCancel;a.append(s,c);return a;}
-
-document.addEventListener("click",()=>{let ch=false;if(state.openStatusRow!==null){state.openStatusRow=null;ch=true;}if(state.openDateRow!==null){state.openDateRow=null;ch=true;}if(ch)render();});
-
-/* adjust desc clamp affordance */
-function adjustClamps(){document.querySelectorAll(".row").forEach(row=>{const d=row.querySelector(".desc:not(.full)");if(d&&d.scrollHeight-d.clientHeight>2)row.classList.add("truncated");});}
-const _origRender=render;
-render=function(){_origRender();adjustClamps();};
-
-/* ===================== Init ===================== */
-if(state.haveGrist){
-  grist.ready({requiredAccess:"full",columns:[
-    {name:"DueDate",title:"Due Date",type:"Date,DateTime"},
-    {name:"Title",title:"Title",type:"Any"},
-    {name:"Project",title:"Project",type:"Choice,Text",optional:true,description:"The project each task belongs to \u2014 used for the project filter and editable per task."},
-    {name:"Recurrence",title:"Recurrence",type:"Int,Numeric,Text,Any",optional:true,description:"Number of days. When a task with a recurrence is completed, a new identical task is created that many days out. Requires Status (to detect completion)."},
-    {name:"CompletedDate",title:"Completed Date",type:"Date,DateTime",optional:true,description:"Stamped automatically when a task is marked complete. Enables real throughput stats (\u201ccompleted in last 30 days\u201d)."},
-    {name:"DaysToComplete",title:"Days to Complete",type:"Int,Numeric,Any",optional:true,description:"Roughly how many days of work this task needs. If it is >= the days left before the deadline, the task is flagged AT RISK and weighted up."},
-    {name:"AssignedDate",title:"Assigned Date",type:"Date,DateTime",optional:true,description:"When the task was assigned \u2014 enables the 'sort by assigned date' option."},
-    {name:"Status",title:"Status",type:"Choice,Text",optional:true,description:"Complete/cancelled tasks drop out of the queue; needed to trigger recurring tasks."},
-    {name:"Category",title:"Category",type:"Choice,ChoiceList,Text",optional:true},
-    {name:"Priority",title:"Priority",type:"Choice,Text",optional:true,description:"Three values only: High, Medium, Low."},
-    {name:"Description",title:"Description",type:"Text,Any",optional:true},
-  ]});
-  grist.onOptions((o)=>{o=o||{};
-    if(Array.isArray(o.projects))state.projects=o.projects;
-    if(Array.isArray(o.categories))state.categories=o.categories;
-    if(o.sort)state.sort=o.sort;
-    if(typeof o.count==="number")state.count=Math.max(1,Math.min(10,o.count));
-    if(typeof o.limit==="boolean")state.limit=o.limit;
-    if(o.randSeed)state.randSeed=o.randSeed;
-    if(typeof o.upWindow==="number")state.upWindow=o.upWindow;
-    if(o.shuffled===true&&state.sort!=="shuffle")state.sort="shuffle";   // migrate old shuffle flag
-    if(state.sort==="random")state.sort="shuffle";                        // migrate old sort name
-    if(Array.isArray(o.timings))state.timings=o.timings.filter(x=>["overdue","upcoming","ongoing"].indexOf(x)>=0);
-    else if(typeof o.timing==="string"&&o.timing!=="all")state.timings=[o.timing];   // migrate old single-select
-    if(typeof o.statView==="string"||o.statView===null)state.statView=o.statView||null;
-    if(typeof o.headCollapsed==="boolean")state.headCollapsed=o.headCollapsed;
-    if(typeof o.railOpen==="boolean")state.railOpen=o.railOpen;
-    if(o.reviewed&&typeof o.reviewed==="object")state.reviewed=o.reviewed;
-    pruneReviewed();
-    render();
+if (state.haveGrist) {
+  grist.ready({
+    requiredAccess: "full",
+    columns: [
+      { name: "Description", title: "Task description", type: "Text", description: "What needs to get done." },
+      { name: "Category", title: "Category", type: "Choice,Text", description: "Every task belongs to one category." },
+      { name: "Due", title: "Due date (blank = no due date)", type: "Date", description: "Leave empty for an ongoing task with no formal deadline." },
+      { name: "Done", title: "Complete?", type: "Bool", description: "Checked when the task is finished." },
+      { name: "Urgent", title: "Urgent (Matrix view)", type: "Bool", description: "Used by the Matrix view." },
+      { name: "Important", title: "Important (Matrix view)", type: "Bool", description: "Used by the Matrix view." },
+      { name: "CompletedAt", title: "Completed at", type: "DateTime", optional: true, description: "When the task was marked complete. Lets the Categories view show tasks finished in the last 24 hours." },
+      { name: "Created", title: "Created at", type: "DateTime", optional: true, description: "When the task was created." },
+    ],
   });
-  grist.onRecords((records,mappings)=>{ingest(records,mappings);try{processRecurrence();}catch(e){console.error("recurrence check skipped:",e);}render();if(!state.typesChecked&&state.cols.DueDate){state.typesChecked=true;detectColumnTypes();}});
-}else{
-  /* ---- DEMO MODE: fake IL / N.D.Ill. plaintiff firm tasks ---- */
-  /* Shown only when the widget is opened outside Grist (e.g. direct browser preview). */
-  /* All edits work in-memory; nothing is persisted. Delete works via splice on demoData. */
-  const today=new Date();
-  function daysOut(n){const d=new Date(today);d.setDate(d.getDate()+n);return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000;}
-  const demoData=[
-    {id:1, DueDate:daysOut(-8), Title:"File appearance — Reyes v. North Shore Logistics",                   Project:"Reyes v. North Shore Logistics",   Status:"Incomplete",  Category:"Task",  Priority:"High",   Recurrence:null, DaysToComplete:2, Description:"N.D. Ill. case no. 24-cv-4471. File attorney appearance with CM/ECF before local rule deadline expires."},
-    {id:2, DueDate:daysOut(-3), Title:"Respond to written discovery — Kowalski v. City of Cicero",          Project:"Kowalski v. City of Cicero",       Status:"Incomplete",  Category:"Task",    Priority:"High",   Recurrence:null, DaysToComplete:3, Description:"Interrogatories and RFPs served 10/14. 28-day deadline under Ill. Sup. Ct. R. 213/214. Responses due, verify exact date against proof of service."},
-    {id:3, DueDate:daysOut(-1), Title:"Send HIPAA-compliant med records subpoena — Mbeki v. Elmhurst Hosp.",Project:"Mbeki v. Elmhurst Hosp.",          Status:"Incomplete",  Category:"Task",        Priority:"High",   Recurrence:null, DaysToComplete:1, Description:"Subpoena Elmhurst Hospital records. Confirm HIPAA auth form signed. Follow up with records dept in 10 days if no response."},
-    {id:4, DueDate:daysOut(0),  Title:"File MIDP initial disclosures — Reyes v. North Shore Logistics",     Project:"Reyes v. North Shore Logistics",   Status:"Incomplete",  Category:"Task",  Priority:"High",   Recurrence:null, DaysToComplete:2, Description:"N.D. Ill. Mandatory Initial Discovery Pilot (MIDP). Disclosures due today per Standing Order. See Judge Kendall's requirements."},
-    {id:5, DueDate:daysOut(2),  Title:"Draft demand letter — Okonkwo v. Guaranteed Rate",                  Project:"Okonkwo v. Guaranteed Rate",       Status:"Incomplete",  Category:"Task",       Priority:"Medium", Recurrence:null, DaysToComplete:4, Description:"PI demand. Summarize treatment, lost wages ($34k documented), pain and suffering. Include 2-yr SOL warning (735 ILCS 5/13-202). Send via certified mail."},
-    {id:6, DueDate:daysOut(5),  Title:"Expert disclosure deadline — Mbeki v. Elmhurst Hosp.",              Project:"Mbeki v. Elmhurst Hosp.",          Status:"Incomplete",  Category:"Event",        Priority:"High",   Recurrence:null, DaysToComplete:8, Description:"FRCP 26(a)(2) disclosure. Retain and disclose Dr. Patel (orthopedic) as liability expert. Written report required 90 days before trial."},
-    {id:7, DueDate:daysOut(7),  Title:"File motion to extend discovery — Kowalski v. City of Cicero",      Project:"Kowalski v. City of Cicero",       Status:"Incomplete",  Category:"Task",    Priority:"Medium", Recurrence:null, DaysToComplete:3, Description:"Defense stonewalling on document production. Draft 735 ILCS 5/2-1009 motion for 60-day extension. Need judge's standing order re: briefing schedule."},
-    {id:8, DueDate:daysOut(10), Title:"SOL watch — Gutierrez (potential new client)",                      Project:"Intake",                           Status:"Incomplete",  Category:"Question",         Priority:"High",   Recurrence:null, DaysToComplete:1, Description:"Auto accident 11/02/2022. 2-yr IL SOL (735 ILCS 5/13-202) expires 11/02/2024. Decision on representation needed immediately. Govt entity involved? Check 745 ILCS 10/8-101 (1-yr)."},
-    {id:9, DueDate:daysOut(14), Title:"Depose treating physician — Okonkwo v. Guaranteed Rate",            Project:"Okonkwo v. Guaranteed Rate",       Status:"Incomplete",  Category:"Event",      Priority:"Medium", Recurrence:null, DaysToComplete:2, Description:"Schedule dep of Dr. Adeyemi at Rush Oak Park. Issue subpoena if not treating voluntarily. Confirm availability with defense counsel first."},
-    {id:10,DueDate:daysOut(21), Title:"Quarterly docket review",                                           Project:"Admin",                            Status:"Incomplete",  Category:"Task",          Priority:"Low",    Recurrence:90,   DaysToComplete:1, Description:"Review all open matters. Update statute of limitations tracker. Flag any case with a deadline inside 60 days. Recurring every 90 days.",},
-    {id:11,DueDate:daysOut(28), Title:"File amended complaint — Kowalski v. City of Cicero",               Project:"Kowalski v. City of Cicero",       Status:"Incomplete",  Category:"Task",    Priority:"Medium", Recurrence:null, DaysToComplete:5, Description:"Add Monell claim after obtaining personnel file in discovery. 735 ILCS 5/2-616 amendment. Confirm leave of court required at this stage."},
-    {id:12,DueDate:daysOut(-12),Title:"Update retainer agreement — Patel intake",                          Project:"Intake",                           Status:"Complete",    Category:"Task",         Priority:"Low",    Recurrence:null, DaysToComplete:0.5, Description:"Signed and filed. Conflicts check cleared."},
-    {id:13,DueDate:daysOut(3),  Title:"Review defense IME report — Mbeki v. Elmhurst Hosp.",               Project:"Mbeki v. Elmhurst Hosp.",          Status:"Incomplete",  Category:"Question",        Priority:"Medium", Recurrence:null, DaysToComplete:5, Description:"Defense IME by Dr. Nguyen received 11/01. Review for inconsistencies with treating physician records. Prepare rebuttal points for Dr. Patel."},
-    {id:14,DueDate:daysOut(45), Title:"Pretrial order deadline — Reyes v. North Shore Logistics",          Project:"Reyes v. North Shore Logistics",   Status:"Incomplete",  Category:"Event",  Priority:"Medium", Recurrence:null, DaysToComplete:10, Description:"N.D. Ill. LR 16.1 joint pretrial order. Coordinate with defense on jury instructions, exhibit list, witness list. Judge Seeger's template required."},
-    {id:15,DueDate:daysOut(6),  Title:"Client check-in call — Okonkwo",                                   Project:"Okonkwo v. Guaranteed Rate",       Status:"Incomplete",  Category:"Event",         Priority:"Low",    Recurrence:30,   DaysToComplete:0.5, Description:"Monthly update call. Discuss demand letter status, timeline to resolution. Recurring every 30 days."},
-    {id:16,DueDate:null,        Title:"Order certified copy of docket — Reyes v. North Shore Logistics",   Project:"Reyes v. North Shore Logistics",   Status:"Incomplete",  Category:"Task",  Priority:"Medium", Recurrence:null, DaysToComplete:1, Description:"Need full CM/ECF docket for client file. Order via PACER. No specific deadline but should be done before next status hearing."},
-    {id:17,DueDate:null,        Title:"Research punitive damages exposure — Kowalski v. City of Cicero",   Project:"Kowalski v. City of Cicero",       Status:"Incomplete",  Category:"Question",       Priority:"Medium", Recurrence:null, DaysToComplete:3, Description:"Review Monell liability + punitive exposure under 42 U.S.C. § 1983. Illinois does not allow punitives against municipalities but individual officers may be liable. Memo to file."},
-    {id:18,DueDate:null,        Title:"Follow up on liens — Mbeki v. Elmhurst Hosp.",                     Project:"Mbeki v. Elmhurst Hosp.",          Status:"Incomplete",  Category:"Task",        Priority:"Low",    Recurrence:null, DaysToComplete:1, Description:"Check outstanding Medicare/Medicaid lien status. Request lien letter. Do not settle without resolving — mandatory reimbursement under 42 U.S.C. § 1395y."},
-    {id:19,DueDate:null,        Title:"Open new matter file — Torres (potential referral)",                Project:"Intake",                           Status:"Incomplete",  Category:"Idea",         Priority:"Medium", Recurrence:null, DaysToComplete:2, Description:"Referral from Dominguez & Assoc. Slip and fall at Midway Airport (City of Chicago). Confirm no 1-yr govt entity SOL issue under 745 ILCS 10/8-101 before accepting."},
-    {id:21,DueDate:daysOut(-38), Title:"Answer affirmative defenses — Kowalski v. City of Cicero",       Project:"Kowalski v. City of Cicero",       Status:"Incomplete",  Category:"Task",       Priority:"High",   Recurrence:null, DaysToComplete:2, Description:"Badly overdue. Defense filed affirmative defenses 38 days ago; reply is long past due. Move to strike or reply immediately."},
-    {id:22,DueDate:daysOut(-74), Title:"Serve Rule 213(f) witness disclosures — Mbeki v. Elmhurst Hosp.",  Project:"Mbeki v. Elmhurst Hosp.",          Status:"Incomplete",  Category:"Task",       Priority:"High",   Recurrence:null, DaysToComplete:3, Description:"CRITICAL. Ill. S. Ct. R. 213(f) witness disclosures were due over two months ago. Exposure to motion to bar witnesses. Address today."},
-    {id:23,DueDate:daysOut(-91), Title:"Respond to motion to dismiss — Okonkwo v. Guaranteed Rate",        Project:"Okonkwo v. Guaranteed Rate",       Status:"Incomplete",  Category:"Task",       Priority:"High",   Recurrence:null, DaysToComplete:5, Description:"CRITICAL. Response to 2-615 motion is 91 days late. Check whether dismissal was already entered. Potential malpractice exposure — escalate."},
-    {id:20,DueDate:null,        Title:"Update fee agreement template",                                     Project:"Admin",                            Status:"Incomplete",  Category:"Purchase",          Priority:"Low",    Recurrence:null, DaysToComplete:2, Description:"Review standard 1/3 contingency agreement. Confirm language complies with IRPC 1.5(c). Add clause re: costs advanced vs. deducted from recovery."},
-  ];
-
-  // Seed canonical lists (mirrors what Grist Choice column metadata would provide)
-  state.choiceStatus=["Incomplete","In Progress","Waiting","Blocked","Complete","Cancelled"];
-  state.choiceCategory=["Task","Idea","Question","Event","Purchase"];
-  // Priority is a fixed three-value set (PRIORITIES) — not configurable.
-  state.choiceProject=["Reyes v. North Shore Logistics","Kowalski v. City of Cicero","Mbeki v. Elmhurst Hosp.","Okonkwo v. Guaranteed Rate","Intake","Admin"];
-  const DEMO_COLS={DueDate:"DueDate",Title:"Title",Project:"Project",Status:"Status",Category:"Category",Priority:"Priority",Recurrence:"Recurrence",Description:"Description",DaysToComplete:"DaysToComplete",AssignedDate:null};
-  const demoMappings=Object.fromEntries(Object.entries(DEMO_COLS).filter(([,v])=>v));
-  ingest(demoData.map(r=>{const out={id:r.id};Object.keys(DEMO_COLS).forEach(k=>{if(DEMO_COLS[k])out[DEMO_COLS[k]]=r[k]??null;});return out;}),demoMappings);
-
-  // Patch write helpers to work in-memory for demo
-  const demoIndex=()=>{const m={};demoData.forEach(r=>m[r.id]=r);return m;};
-  window._demoWriteField=(rowId,col,value)=>{const r=demoData.find(x=>x.id===rowId);if(r&&col)r[col]=value;
-    ingest(demoData.map(r2=>{const out={id:r2.id};Object.keys(DEMO_COLS).forEach(k=>{if(DEMO_COLS[k])out[DEMO_COLS[k]]=r2[k]??null;});return out;}),demoMappings);
-    try{processRecurrence();}catch(e){}render();};
-  window._demoCreate=(fields)=>{const newId=Math.max(...demoData.map(r=>r.id))+1;const row={id:newId};Object.keys(DEMO_COLS).forEach(k=>{if(DEMO_COLS[k])row[k]=fields[DEMO_COLS[k]]??null;});demoData.push(row);
-    ingest(demoData.map(r2=>{const out={id:r2.id};Object.keys(DEMO_COLS).forEach(k=>{if(DEMO_COLS[k])out[DEMO_COLS[k]]=r2[k]??null;});return out;}),demoMappings);render();return{id:newId};};
-  window._demoDestroy=(rowId)=>{const i=demoData.findIndex(r=>r.id===rowId);if(i>=0)demoData.splice(i,1);
-    ingest(demoData.map(r2=>{const out={id:r2.id};Object.keys(DEMO_COLS).forEach(k=>{if(DEMO_COLS[k])out[DEMO_COLS[k]]=r2[k]??null;});return out;}),demoMappings);render();};
-
-  // Monkey-patch the write functions to use in-memory store
-  const _wf=writeField;
-  writeField=async(rowId,colId,value)=>{const colName=Object.keys(DEMO_COLS).find(k=>DEMO_COLS[k]===colId);window._demoWriteField(rowId,colName||colId,value);};
-  createTask=async(fields)=>window._demoCreate(fields);
-  bulkDelete=async(rowId)=>{window._demoDestroy(rowId);};
-  deleteTask=async(rowId,title)=>{
-    const label=title&&String(title).trim()?"\u201c"+String(title).trim()+"\u201d":"this task";
-    if(!confirm("Delete "+label+"?"))return;
-    const r=state.records.find(x=>x.id===rowId);
-    const snap=r?[{fields:rawFieldsOf(r)}]:[];
-    window._demoDestroy(rowId);
-    pushUndo("Deleted "+label,()=>recreateRecords(snap));
-  };
-  // undo needs an in-memory restore path too
-  restoreFields=async(rowId,fields)=>{
-    Object.keys(fields).forEach(colId=>{
-      const colName=Object.keys(DEMO_COLS).find(k=>DEMO_COLS[k]===colId)||colId;
-      window._demoWriteField(rowId,colName,fields[colId]);
-    });
-  };
-
-  // Mark demo mode in header
-  state.demoMode=true;
-  render();
+  grist.onRecords((records, mappings) => {
+    ingest(records, mappings);
+    state.loaded = true;
+    render();
+    const key = state.cols.Category || "";
+    if (key && state.metaKey !== key) { state.metaKey = key; loadMeta(); }
+  });
+} else {
+  state.demo = true;
+  // Sample tasks. Due dates are offsets from today so the demo always looks current.
+  const ds = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 1000; };
+  const ago = (h) => (Date.now() - h * 3600000) / 1000;
+  let seq = 0;
+  const T = (desc, cat, due, u, i, doneHoursAgo) => demoRows.push({
+    id: demoNextId++, Description: desc, Category: cat, Due: due === null ? null : ds(due), Done: doneHoursAgo !== undefined,
+    Urgent: !!u, Important: !!i, CompletedAt: doneHoursAgo !== undefined ? ago(doneHoursAgo) : null, Created: ago(500 - (seq++) * 3),
+  });
+  T("Call Kowalski re: deposition prep", "Clients", 1, 1, 1);
+  T("Update Reyes on mediation date", "Clients", 0, 1, 0);
+  T("Send engagement follow-up to Mbeki", "Clients", 3, 0, 1);
+  T("Review intake notes \u2014 Okonkwo", "Clients", 6, 0, 1);
+  T("Sign engagement letter \u2014 Delgado", "Clients", 2, 1, 1, 2);
+  T("Calendar CMC dates from standing order", "Court & Filings", -1, 1, 1);
+  T("File motion for extension \u2014 Whelan", "Court & Filings", 2, 1, 1);
+  T("Proof Rule 26(f) report", "Court & Filings", 5, 0, 1);
+  T("Check N.D. Ill. local rule updates", "Court & Filings", null, 0, 0);
+  T("Confirm hearing room \u2014 Cook County", "Court & Filings", 4, 1, 0, 20);
+  T("Draft interrogatories to carrier", "Discovery", 9, 0, 1);
+  T("Follow up on subpoena return \u2014 Elmhurst Hosp.", "Discovery", -3, 1, 1);
+  T("Organize medical records binder", "Discovery", null, 0, 1);
+  T("Send December invoices", "Billing", 3, 1, 0);
+  T("Review costs ledger \u2014 Martinez", "Billing", 8, 0, 0);
+  T("Reconcile trust account", "Billing", 7, 0, 1);
+  T("Submit CLE credits", "Admin", 14, 0, 1);
+  T("Renew bar registration", "Admin", 30, 0, 1);
+  T("Clean up shared drive", "Admin", null, 0, 0);
+  T("Order printer toner", "Admin", 1, 0, 0, 30);
+  T("Book dentist appointment", "Personal", null, 0, 0);
+  T("Pick up dry cleaning", "Personal", 0, 1, 0);
+  state.choices = ["Clients", "Court & Filings", "Discovery", "Billing", "Admin", "Personal"];
+  demoIngest();
 }
 </script>
 </body>
