@@ -209,7 +209,7 @@
 // 1.2 — New "Calendar" view: a month grid of every task by due date; drag a task to another day to
 //       reschedule it (or to the "No due date" strip to clear it). Dates always show their year; a
 //       half-typed year such as 0027 is refused instead of being saved as 1927.
-const WIDGET_VERSION = "1.2";
+const WIDGET_VERSION = "1.2.1";
 
 /* ===================== Constants & state ===================== */
 const DAY = 86400000;
@@ -467,14 +467,14 @@ const CHECK_SVG = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" st
 function dueInfo(r) {
   if (!r.due) return { cls: "none", text: "No due date", title: "No formal due date \u2014 never counts as overdue" };
   const n = Math.round((r.due.ts - todayStart()) / DAY);
-  const short = MONTHS[r.due.mo] + " " + r.due.d;
-  let cls, text;
-  if (n < 0) { cls = "over"; text = "Overdue " + (-n) + "d \u00b7 " + short; }
-  else if (n === 0) { cls = "today"; text = "Due today"; }
-  else if (n === 1) { cls = "soon"; text = "Tomorrow \u00b7 " + short; }
-  else if (n <= 7) { cls = n <= 2 ? "soon" : ""; text = "In " + n + " days \u00b7 " + short; }
-  else { cls = ""; text = fmtDate(r.due); }
-  return { cls: cls, text: text, title: fmtDate(r.due) };
+  const full = fmtDate(r.due);                       // the chosen date, always in full, with the year
+  let cls, rel;
+  if (n < 0) { cls = "over"; rel = (-n) + (n === -1 ? " day" : " days") + " overdue"; }
+  else if (n === 0) { cls = "today"; rel = "due today"; }
+  else if (n === 1) { cls = "soon"; rel = "tomorrow"; }
+  else if (n <= 7) { cls = n <= 2 ? "soon" : ""; rel = "in " + n + " days"; }
+  else { cls = ""; rel = ""; }
+  return { cls: cls, text: full + (rel ? " \u00b7 " + rel : ""), title: full + (rel ? " (" + rel + ")" : "") };
 }
 function chipHTML(r, o) {
   o = o || {};
