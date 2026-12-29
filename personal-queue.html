@@ -93,12 +93,24 @@
   .super .add:hover { border-color: var(--accent); color: var(--accent); }
   .super .body { padding: 10px; }
   .super.collapsed .body { display: none; }
+  .super.over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .super.over > header { background: var(--accent-soft); }
 
   /* ---------- view 2: focus ---------- */
-  .focus { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .focus .chip { padding: 14px 12px 12px 14px; }
+  /* Focus + All tasks: one chip per row, spanning the full width */
+  .focus, .wide { display: flex; flex-direction: column; gap: 10px; }
+  .focus .chip, .wide .chip { align-items: center; width: 100%; }
+  .focus .chip .main, .wide .chip .main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+  .focus .chip .desc, .wide .chip .desc { flex: 1 1 340px; }
+  .focus .chip .meta, .wide .chip .meta { margin-top: 0; flex: 0 0 auto; gap: 5px 14px; }
+  .focus .chip { padding: 14px 12px 14px 14px; }
   .focus .desc { font-size: 15.5px; font-family: var(--display); }
   .focus .chk { width: 24px; height: 24px; }
+  .wide .chip { padding: 10px 10px 10px 12px; }
+  .super.empty { background: transparent; }
+  .super.empty .name { color: var(--ink-soft); }
+  .super.empty .count { background: var(--line-strong); }
+  .super .nothing { color: var(--ink-faint); font-size: 12.5px; text-align: center; padding: 14px 8px; border: 1.5px dashed var(--line-strong); border-radius: 9px; background: #fff; }
 
   /* ---------- view 3: matrix ---------- */
   .axis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-faint); font-weight: 600; margin-bottom: 4px; padding: 0 4px; }
@@ -153,7 +165,10 @@
 
 // Personal To-Do widget version. Bump on each change.
 // 1.0 — Initial release: category superchips, random focus list, Eisenhower matrix.
-const WIDGET_VERSION = "1.0";
+// 1.1 — Categories view: drag a chip onto another category to re-file it (empty Choice-list
+//       categories stay visible as drop targets). New "All tasks" view: every task in one
+//       list sorted by deadline. Focus and All chips now span the full page width.
+const WIDGET_VERSION = "1.1";
 
 /* ===================== Constants & state ===================== */
 const DAY = 86400000;
@@ -371,6 +386,16 @@ async function moveTask(id, urgent, important) {
   await writeUpdate(id, fieldsFor({ Urgent: urgent, Important: important }));
 }
 
+async function moveToCategory(id, cat) {
+  const r = state.rows.find(x => x.id === id);
+  if (!r || r.cat === (cat || UNCAT)) return;
+  const from = r.cat;
+  r.cat = cat || UNCAT;           // an empty category is shown as "Uncategorized"
+  render();
+  const ok = await writeUpdate(id, fieldsFor({ Category: cat }));
+  if (ok) showToast("Moved \u201c" + trunc(r.desc, 30) + "\u201d to " + cat, () => moveToCategory(id, from === UNCAT ? "" : from));
+}
+
 /* ===================== Focus selection ===================== */
 function syncFocus(reshuffle) {
   const open = state.rows.filter(r => !r.done);
@@ -428,7 +453,7 @@ function render() {
   }
   syncFocus(false);
   app.innerHTML = topbarHTML() + tabsHTML() +
-    (state.view === "focus" ? focusHTML() : state.view === "matrix" ? matrixHTML() : categoriesHTML());
+    (state.view === "focus" ? focusHTML() : state.view === "matrix" ? matrixHTML() : state.view === "all" ? allHTML() : categoriesHTML());
 }
 
 function topbarHTML() {
@@ -441,29 +466,30 @@ function topbarHTML() {
 }
 function tabsHTML() {
   const t = (k, l) => '<button class="tab' + (state.view === k ? " on" : "") + '" data-act="view" data-v="' + k + '">' + l + "</button>";
-  return '<div class="tabs" role="tablist">' + t("categories", "Categories") + t("focus", "Focus") + t("matrix", "Matrix") + "</div>";
+  return '<div class="tabs" role="tablist">' + t("categories", "Categories") + t("focus", "Focus") + t("matrix", "Matrix") + t("all", "All tasks") + "</div>";
 }
 
 /* ---- View 1: category superchips ---- */
 function categoriesHTML() {
   const vis = state.rows.filter(visibleInBasic);
-  if (!vis.length) return '<div class="empty-state">No open tasks. Use \u201cAdd task\u201d to create one.</div>';
+  if (!vis.length && !state.choices.length) return '<div class="empty-state">No open tasks. Use \u201cAdd task\u201d to create one.</div>';
   const groups = {};
   vis.forEach(r => { (groups[r.cat] = groups[r.cat] || []).push(r); });
-  const order = allCategoryNames().concat([UNCAT]).filter(c => groups[c]);
+  // Categories on the Choice list stay visible when empty so you can drag tasks into them.
+  const order = allCategoryNames().concat([UNCAT]).filter(c => groups[c] || state.choices.indexOf(c) >= 0);
   const allCollapsed = order.every(c => state.collapsed.has(c));
   let h = '<div class="toolbar"><button class="btn sm" data-act="toggleAll">' + (allCollapsed ? "Expand all" : "Collapse all") + "</button>" +
-    "<span>Open tasks plus anything completed in the last 24 hours</span></div><div class=\"supers\">";
+    "<span>Open tasks plus anything completed in the last 24 hours \u00b7 drag a chip onto another category to move it</span></div><div class=\"supers\">";
   order.forEach(c => {
-    const list = groups[c].slice().sort((a, b) => (a.done - b.done) || cmpDue(a, b));
+    const list = (groups[c] || []).slice().sort((a, b) => (a.done - b.done) || cmpDue(a, b));
     const done = list.filter(r => r.done).length;
     const collapsed = state.collapsed.has(c);
-    h += '<section class="super' + (collapsed ? " collapsed" : "") + '" style="--cat:' + catColor(c) + '">' +
+    h += '<section class="super' + (collapsed ? " collapsed" : "") + (list.length ? "" : " empty") + '" data-cat="' + esc(c) + '" data-droppable="' + (c !== UNCAT) + '" style="--cat:' + catColor(c) + '">' +
       '<header data-act="toggleCat" data-cat="' + esc(c) + '"><span class="caret">\u25BC</span><span class="name">' + esc(c) + '</span>' +
       '<span class="count" title="' + list.length + ' tasks shown">' + list.length + "</span>" +
       (done ? '<span class="sub">' + done + " done</span>" : "") +
       '<button class="add" data-act="addIn" data-cat="' + esc(c) + '" title="Add a task to ' + esc(c) + '">\uFF0B</button></header>' +
-      '<div class="body"><div class="chips">' + list.map(r => chipHTML(r)).join("") + "</div></div></section>";
+      '<div class="body">' + (list.length ? '<div class="chips">' + list.map(r => chipHTML(r, { drag: true })).join("") + "</div>" : '<div class="nothing">Nothing here \u2014 drag a task onto this category to file it.</div>') + "</div></section>";
   });
   return h + "</div>";
 }
@@ -477,6 +503,15 @@ function focusHTML() {
   if (!open.length) return h + '<div class="empty-state">Nothing open \u2014 nicely done.</div>';
   const list = state.focusIds.map(id => state.rows.find(r => r.id === id)).filter(Boolean);
   return h + '<div class="focus">' + list.map(r => chipHTML(r, { showCat: true })).join("") + "</div>";
+}
+
+/* ---- View 4: all tasks, one list sorted by deadline ---- */
+function allHTML() {
+  const vis = state.rows.filter(visibleInBasic).sort((a, b) => (a.done - b.done) || cmpDue(a, b));
+  const open = vis.filter(r => !r.done).length;
+  let h = '<div class="toolbar"><span><b>' + open + "</b> open</span><span>Sorted by due date \u2014 overdue first, tasks with no due date last. Tasks completed in the last 24 hours sit at the bottom.</span></div>";
+  if (!vis.length) return h + '<div class="empty-state">No open tasks. Use \u201cAdd task\u201d to create one.</div>';
+  return h + '<div class="wide">' + vis.map(r => chipHTML(r, { showCat: true })).join("") + "</div>";
 }
 
 /* ---- View 3: Eisenhower matrix ---- */
@@ -642,8 +677,12 @@ document.addEventListener("keydown", (ev) => {
   else if (ev.key === "Enter" && ev.target && (ev.target.id === "ed-desc" || ev.target.id === "ed-newcat" || ev.target.id === "ed-due")) { ev.preventDefault(); saveEditor(); }
 });
 
-/* ---- drag & drop (matrix) ---- */
-function quadOf(el) { return el && el.closest ? el.closest(".quad") : null; }
+/* ---- drag & drop (Matrix lists and Categories superchips) ---- */
+// A drop target is a Matrix list, or (Categories view) a category superchip other than "Uncategorized".
+function dropTarget(el) {
+  const t = el && el.closest ? el.closest(".quad, .super") : null;
+  return t && t.getAttribute("data-droppable") !== "false" ? t : null;
+}
 document.addEventListener("dragstart", (ev) => {
   const chip = ev.target && ev.target.closest ? ev.target.closest(".chip[draggable]") : null;
   if (!chip) return;
@@ -653,25 +692,26 @@ document.addEventListener("dragstart", (ev) => {
 });
 document.addEventListener("dragend", () => {
   state.dragId = null;
-  document.querySelectorAll(".quad.over").forEach(q => q.classList.remove("over"));
+  document.querySelectorAll(".over").forEach(q => q.classList.remove("over"));
   render();
 });
 document.addEventListener("dragover", (ev) => {
-  const q = quadOf(ev.target);
+  const q = dropTarget(ev.target);
   if (!q || state.dragId === null) return;
   ev.preventDefault();
   try { ev.dataTransfer.dropEffect = "move"; } catch (e) { /* ignore */ }
-  document.querySelectorAll(".quad.over").forEach(x => { if (x !== q) x.classList.remove("over"); });
+  document.querySelectorAll(".over").forEach(x => { if (x !== q) x.classList.remove("over"); });
   q.classList.add("over");
 });
 document.addEventListener("drop", (ev) => {
-  const q = quadOf(ev.target);
+  const q = dropTarget(ev.target);
   if (!q || state.dragId === null) return;
   ev.preventDefault();
   const id = state.dragId;
   state.dragId = null;
   q.classList.remove("over");
-  moveTask(id, q.getAttribute("data-urgent") === "true", q.getAttribute("data-important") === "true");
+  if (q.classList.contains("quad")) moveTask(id, q.getAttribute("data-urgent") === "true", q.getAttribute("data-important") === "true");
+  else moveToCategory(id, q.getAttribute("data-cat"));
 });
 
 /* ===================== Boot ===================== */
