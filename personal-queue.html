@@ -209,7 +209,7 @@
 // 1.2 — New "Calendar" view: a month grid of every task by due date; drag a task to another day to
 //       reschedule it (or to the "No due date" strip to clear it). Dates always show their year; a
 //       half-typed year such as 0027 is refused instead of being saved as 1927.
-const WIDGET_VERSION = "1.2.1";
+const WIDGET_VERSION = "1.2.2";
 
 /* ===================== Constants & state ===================== */
 const DAY = 86400000;
@@ -280,13 +280,26 @@ function agoText(ms) {
   return h < 24 ? h + "h ago" : "yesterday";
 }
 // Grist Date = seconds at UTC midnight. Blank / invalid -> null (a task with no due date).
-function parseDue(raw) {
+// Grist's widget API can hand a Date/DateTime cell over as a JavaScript Date object (its default decoding) or as a
+// number of seconds (encoded). Both are accepted; anything else (blank, error cell) is "no value".
+function toSecs(raw) {
   if (raw === null || raw === undefined || raw === "") return null;
-  const v = Number(raw);
+  let v;
+  if (raw instanceof Date) v = raw.getTime() / 1000;
+  else if (typeof raw === "number") v = raw;
+  else if (typeof raw === "string" && raw.trim() !== "" && !isNaN(Number(raw))) v = Number(raw);
+  else return null;
   if (!isFinite(v)) return null;
+  if (Math.abs(v) > 1e11) v = v / 1000;                  // milliseconds slipped in: seconds never reach 1e11 before year 5000
+  return v;
+}
+function parseDue(raw) {
+  const v = toSecs(raw);
+  if (v === null) return null;
   const d = new Date(v * 1000);
   const y = d.getUTCFullYear(), mo = d.getUTCMonth(), day = d.getUTCDate();
-  return { y: y, mo: mo, d: day, ts: new Date(y, mo, day).getTime() };
+  const ts = new Date(2000, 0, 1).setFullYear(y, mo, day);   // local midnight of that calendar day (setFullYear keeps years 0-99 intact)
+  return { y: y, mo: mo, d: day, ts: ts };
 }
 function hashColor(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) | 0; return PALETTE[Math.abs(h) % PALETTE.length]; }
 function catColor(name) {
@@ -315,16 +328,16 @@ function ingest(records, mappings) {
     let cat = get("Category");
     if (Array.isArray(cat)) cat = cat[0] === "L" ? cat[1] : cat[0];
     cat = String(cat === null || cat === undefined ? "" : cat).trim() || UNCAT;
-    const ca = Number(get("CompletedAt"));
-    const cr = Number(get("Created"));
+    const ca = toSecs(get("CompletedAt"));
+    const cr = toSecs(get("Created"));
     rows.push({
       id: rec.id, desc: desc, cat: cat,
       due: parseDue(get("Due")),
       done: get("Done") === true,
       urgent: get("Urgent") === true,
       important: get("Important") === true,
-      completedAt: isFinite(ca) && ca > 0 ? ca * 1000 : null,
-      created: isFinite(cr) && cr > 0 ? cr * 1000 : 0,
+      completedAt: ca !== null && ca > 0 ? ca * 1000 : null,
+      created: cr !== null && cr > 0 ? cr * 1000 : 0,
     });
   }
   state.rows = rows;
