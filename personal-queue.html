@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
 <title>Personal To-Do — Grist Widget</title>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <style>
   :root {
+    color-scheme: light;
     --bg: #ffffff; --panel: #fbfbfa; --ink: #1d2b2a; --ink-soft: #5a6968; --ink-faint: #8a9695;
     --line: #e6e8e6; --line-strong: #d3d7d4;
     --accent: #1a7f6b; --accent-soft: #e7f3f0;
@@ -20,7 +22,12 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--ui); font-size: 14px; }
-  html { scrollbar-gutter: stable; }
+  html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }
+  /* Form controls take their text colour from the browser (white in a phone's dark mode) unless it is set explicitly. */
+  input, select, textarea { color: var(--ink); -webkit-text-fill-color: var(--ink); caret-color: var(--ink); background-color: #fff; font-family: inherit; }
+  input::placeholder { color: var(--ink-faint); -webkit-text-fill-color: var(--ink-faint); opacity: 1; }
+  input:disabled, select:disabled { color: var(--ink-faint); -webkit-text-fill-color: var(--ink-faint); background: var(--panel); }
+  option { color: var(--ink); background: #fff; }
   #app { max-width: 1040px; margin: 0 auto; padding: 14px 16px 60px; }
   button { font: inherit; cursor: pointer; color: inherit; }
   [hidden] { display: none !important; }
@@ -141,7 +148,8 @@
   .modal input[type=text], .modal input[type=date], .modal select { font: inherit; font-size: 14px; padding: 8px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; width: 100%; min-width: 0; }
   .modal input:focus, .modal select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .row input[type=date] { width: auto; flex: 0 0 auto; }
+  .row input[type=date] { width: auto; flex: 1 1 150px; max-width: 220px; }
+  .dueHelp { font-size: 12px; color: var(--ink-faint); margin-top: 6px; }
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); cursor: pointer; }
   .check input { accent-color: var(--accent); width: 15px; height: 15px; }
   .quick { display: flex; gap: 6px; margin-top: 6px; }
@@ -191,7 +199,88 @@
   .calundlist { display: flex; flex-wrap: wrap; gap: 4px; }
   .calundlist .calchip { max-width: 280px; margin: 0; }
   .calnone { color: var(--ink-faint); }
-  @media (max-width: 640px) { .calcell { min-height: 76px; } .calchip { font-size: 10.5px; } }
+  @media (max-width: 640px) { .calchip { font-size: 10.5px; } }
+
+  .dayagenda { display: none; margin-top: 12px; }
+  .dahead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .dahead h3 { margin: 0; font-family: var(--display); font-size: 16px; font-weight: 600; }
+  .calcell.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  /* ---------- phones ---------- */
+  button, input, select, label { touch-action: manipulation; }
+  * { -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 640px) {
+    #app { padding: 10px max(10px, env(safe-area-inset-right)) 90px max(10px, env(safe-area-inset-left)); }
+    .topbar { gap: 8px; }
+    .topbar h1 { font-size: 19px; }
+    .topbar .stats { order: 5; flex: 1 0 100%; }
+    .topbar .spacer { display: none; }
+    .topbar .btn.primary { margin-left: auto; }
+    .btn { min-height: 38px; padding: 7px 14px; font-size: 14px; }
+    .btn.sm { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+    .tabs { overflow-x: auto; flex-wrap: nowrap; gap: 0; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-left: -10px; margin-right: -10px; padding: 0 6px; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { white-space: nowrap; padding: 11px 13px; font-size: 14px; }
+    .toolbar { gap: 8px; font-size: 12.5px; }
+    .stepper button { width: 38px; height: 36px; font-size: 18px; }
+
+    .chips { grid-template-columns: minmax(0, 1fr); }
+    .chip { padding: 10px 6px 10px 10px; gap: 10px; }
+    .chk { width: 26px; height: 26px; margin-top: 0; }
+    .chk svg { width: 14px; height: 14px; }
+    .edit { width: 40px; height: 40px; font-size: 17px; }
+    .chip .desc { font-size: 15px; }
+    .chip .meta { font-size: 12.5px; }
+    .focus .chip, .wide .chip { align-items: flex-start; padding: 12px 6px 12px 10px; }
+    .focus .chip .main, .wide .chip .main { display: block; }
+    .focus .chip .desc, .wide .chip .desc { flex: none; }
+    .focus .chip .meta, .wide .chip .meta { margin-top: 5px; }
+    .focus .desc { font-size: 16px; }
+    .focus .chk { width: 28px; height: 28px; }
+    .super > header { padding: 11px 10px; }
+    .super .add { width: 36px; height: 36px; font-size: 18px; }
+    .super .body { padding: 8px; }
+    .super .sub { display: none; }
+    .quad { min-height: 130px; padding: 8px; }
+    .quad .empty { padding: 16px 8px; }
+    .hint, .dragtip { display: none; }
+
+    /* editor: full-width sheet, 16px fields (iOS zooms in on anything smaller) */
+    .overlay { padding: max(8px, env(safe-area-inset-top)) 8px 8px; align-items: flex-start; -webkit-overflow-scrolling: touch; }
+    .modal { max-width: none; padding: 16px 14px 14px; border-radius: 14px; }
+    .modal h2 { font-size: 20px; }
+    .modal input[type=text], .modal input[type=date], .modal select { font-size: 16px; min-height: 46px; padding: 9px 11px; }
+    .row { gap: 12px; }
+    .row input[type=date] { flex: 1 1 100%; max-width: none; }
+    .check { font-size: 15px; min-height: 40px; gap: 9px; }
+    .check input { width: 22px; height: 22px; }
+    .quick { gap: 8px; flex-wrap: wrap; }
+    .quick .btn { flex: 1 1 0; }
+    .foot { flex-wrap: wrap; gap: 8px; }
+    .foot .btn { flex: 1 1 auto; min-height: 44px; }
+    .foot .spacer { display: none; }
+    .foot .btn.primary { order: -1; flex: 1 0 100%; }
+    #toast { bottom: max(16px, env(safe-area-inset-bottom)); width: calc(100% - 20px); }
+    .toast { max-width: none; justify-content: space-between; }
+
+    /* calendar: coloured bars in the grid, the picked day's tasks listed underneath */
+    .calhead { gap: 6px; }
+    .caltitle { order: -1; flex: 1 0 100%; margin: 0 0 2px; font-size: 21px; min-width: 0; }
+    .calnav { width: 44px; height: 38px; }
+    .calwd { padding: 4px 0; text-align: center; font-size: 10px; }
+    .calcell { min-height: 58px; padding: 2px 2px 3px; cursor: pointer; }
+    .calnum .n { font-size: 12px; padding: 0 2px; white-space: nowrap; overflow: hidden; }
+    .calcell .caladd, .calcell .calmore { display: none; }
+    .calcell .calchip { display: block; pointer-events: none; height: 5px; min-height: 5px; padding: 0; margin: 0 1px 2px; border: 0; border-radius: 3px; background: var(--cat, var(--accent)); }
+    .calcell .calchip .t, .calcell .calchip .chk { display: none; }
+    .calcell .calchip.late { background: var(--red); }
+    .calcell .calchip.done { opacity: .35; }
+    .dayagenda { display: block; }
+    .calundated .calchip { font-size: 13px; padding: 6px 8px; max-width: 100%; }
+    .calundated .calchip .chk { width: 22px; height: 22px; }
+    .calundated .calchip .chk svg { width: 12px; height: 12px; }
+    .calundhd { text-transform: none; font-size: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -209,7 +298,7 @@
 // 1.2 — New "Calendar" view: a month grid of every task by due date; drag a task to another day to
 //       reschedule it (or to the "No due date" strip to clear it). Dates always show their year; a
 //       half-typed year such as 0027 is refused instead of being saved as 1927.
-const WIDGET_VERSION = "1.2.2";
+const WIDGET_VERSION = "1.3.0";
 
 /* ===================== Constants & state ===================== */
 const DAY = 86400000;
@@ -245,6 +334,7 @@ const state = {
   metaKey: null,
   view: store.get("view", "categories"),
   calMonth: null,         // { y, m } shown in the Calendar view; null = this month
+  calSel: null,           // the day picked on a phone (its tasks are listed under the grid)
   calDay: null,           // an expanded day (ISO) in the Calendar view
   calDone: store.get("calDone", true),
   collapsed: new Set(store.get("collapsed", [])),
@@ -540,7 +630,7 @@ function categoriesHTML() {
   const order = allCategoryNames().concat([UNCAT]).filter(c => groups[c] || state.choices.indexOf(c) >= 0);
   const allCollapsed = order.every(c => state.collapsed.has(c));
   let h = '<div class="toolbar"><button class="btn sm" data-act="toggleAll">' + (allCollapsed ? "Expand all" : "Collapse all") + "</button>" +
-    "<span>Open tasks plus anything completed in the last 24 hours \u00b7 drag a chip onto another category to move it</span></div><div class=\"supers\">";
+    "<span>Open tasks plus anything completed in the last 24 hours <span class=\"dragtip\">\u00b7 drag a chip onto another category to move it</span></span></div><div class=\"supers\">";
   order.forEach(c => {
     const list = (groups[c] || []).slice().sort((a, b) => (a.done - b.done) || cmpDue(a, b));
     const done = list.filter(r => r.done).length;
@@ -582,7 +672,7 @@ const MONTH_NAMES = ["January","February","March","April","May","June","July","A
 const CAL_CHIPS = 3;
 function isoOfDate(d) { return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
 function calCurrent() { const n = new Date(); return state.calMonth || { y: n.getFullYear(), m: n.getMonth() }; }
-function calShift(n) { const c = calCurrent(); const d = new Date(c.y, c.m + n, 1); state.calMonth = { y: d.getFullYear(), m: d.getMonth() }; state.calDay = null; render(); }
+function calShift(n) { const c = calCurrent(); const d = new Date(c.y, c.m + n, 1); state.calMonth = { y: d.getFullYear(), m: d.getMonth() }; state.calDay = null; state.calSel = null; render(); }
 function calChipHTML(r) {
   const over = !r.done && r.due && r.due.ts < todayStart();
   const tip = r.desc + "\n" + (r.due ? fmtDate(r.due) : "No due date") + "\n" + r.cat + (r.done ? " \u00b7 done" : "") + "\n(drag to another day to reschedule)";
@@ -600,6 +690,8 @@ function calendarHTML() {
   const start = new Date(cur.y, cur.m, 1 - first.getDay());                              // the Sunday on or before the 1st
   const weeks = Math.ceil((first.getDay() + new Date(cur.y, cur.m + 1, 0).getDate()) / 7);
   const todayIso = isoOfDate(new Date());
+  const gridIsos = []; for (let i = 0; i < weeks * 7; i++) gridIsos.push(isoOfDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
+  const selIso = gridIsos.indexOf(state.calSel) >= 0 ? state.calSel : (gridIsos.indexOf(todayIso) >= 0 && new Date().getMonth() === cur.m ? todayIso : null);
   const inMonth = rows.filter(r => r.due && r.due.y === cur.y && r.due.mo === cur.m).length;
   const startTs = start.getTime();
   const earlier = rows.filter(r => !r.done && r.due && r.due.ts < startTs).length;
@@ -609,7 +701,7 @@ function calendarHTML() {
     '<button class="btn sm" data-act="calToday" title="Back to this month (T)">Today</button>' +
     '<h2 class="caltitle" aria-live="polite">' + MONTH_NAMES[cur.m] + " " + cur.y + "</h2>" +
     '<label class="check"><input type="checkbox" id="cal-done"' + (state.calDone ? " checked" : "") + "> Show completed</label></div>" +
-    '<div class="toolbar"><span><b>' + inMonth + "</b> task" + (inMonth === 1 ? "" : "s") + " due in " + MONTH_NAMES[cur.m] + " " + cur.y + " \u00b7 drag a task to another day to reschedule it</span>" +
+    '<div class="toolbar"><span><b>' + inMonth + "</b> task" + (inMonth === 1 ? "" : "s") + " due in " + MONTH_NAMES[cur.m] + " " + cur.y + " <span class=\"dragtip\">\u00b7 drag a task to another day to reschedule it</span></span>" +
     (earlier ? '<button class="linkbtn" data-act="calEarliest">' + earlier + " open task" + (earlier === 1 ? " is" : "s are") + " overdue from before this view \u2014 go to the earliest</button>" : "") + "</div>";
   h += '<div class="calgrid" role="grid" aria-label="' + MONTH_NAMES[cur.m] + " " + cur.y + '">';
   WEEKDAYS.forEach(w => { h += '<div class="calwd">' + w + "</div>"; });
@@ -618,15 +710,24 @@ function calendarHTML() {
     const iso = isoOfDate(d);
     const items = byDay[iso] || [];
     const expanded = state.calDay === iso;
-    h += '<div class="calcell' + (d.getMonth() !== cur.m ? " other" : "") + (d.getDay() === 0 || d.getDay() === 6 ? " wkend" : "") + (iso === todayIso ? " today" : "") + '" data-day="' + iso + '" role="gridcell">' +
+    h += '<div class="calcell' + (d.getMonth() !== cur.m ? " other" : "") + (d.getDay() === 0 || d.getDay() === 6 ? " wkend" : "") + (iso === todayIso ? " today" : "") + (iso === selIso ? " sel" : "") + '" data-day="' + iso + '" data-act="selDay" role="gridcell">' +
       '<div class="calnum"><span class="n">' + (d.getDate() === 1 ? MONTHS[d.getMonth()] + " " : "") + d.getDate() + "</span>" +
       '<button class="caladd" data-act="addDay" data-day="' + iso + '" title="Add a task on ' + MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear() + '" aria-label="Add a task on ' + MONTHS[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear() + '">\uFF0B</button></div>' +
       (expanded ? items : items.slice(0, CAL_CHIPS)).map(calChipHTML).join("") +
       (items.length > CAL_CHIPS ? '<button class="calmore" data-act="calMore" data-day="' + iso + '">' + (expanded ? "show fewer" : "+" + (items.length - CAL_CHIPS) + " more") + "</button>" : "") + "</div>";
   }
   h += "</div>";
+  // phone: tapping a day lists its tasks here as ordinary chips (the grid itself only has room for coloured bars)
+  h += '<div class="dayagenda">';
+  if (selIso) {
+    const sp = selIso.split("-").map(Number), sd = new Date(sp[0], sp[1] - 1, sp[2]);
+    const its = byDay[selIso] || [];
+    h += '<div class="dahead"><h3>' + WEEKDAYS[sd.getDay()] + ", " + MONTHS[sd.getMonth()] + " " + sd.getDate() + ", " + sd.getFullYear() + '</h3><button class="btn sm primary" data-act="addDay" data-day="' + selIso + '">\uFF0B Add task</button></div>' +
+      (its.length ? '<div class="chips">' + its.map(r => chipHTML(r, { showCat: true })).join("") + "</div>" : '<div class="calnone">Nothing due this day.</div>');
+  } else h += '<div class="calnone">Tap a day to see its tasks.</div>';
+  h += "</div>";
   undated.sort((a, b) => a.desc.localeCompare(b.desc));
-  h += '<div class="calundated" data-droppable="true"><div class="calundhd">No due date' + (undated.length ? " (" + undated.length + ")" : "") + " \u2014 drop a task here to clear its date</div>" +
+  h += '<div class="calundated" data-droppable="true"><div class="calundhd">No due date' + (undated.length ? " (" + undated.length + ")" : "") + " <span class=\"dragtip\">\u2014 drop a task here to clear its date</span></div>" +
     '<div class="calundlist">' + (undated.length ? undated.map(calChipHTML).join("") : '<span class="calnone">None.</span>') + "</div></div>";
   return h;
 }
@@ -667,7 +768,7 @@ function openEditor(id, preset) {
     cat: r ? (r.cat === UNCAT ? "" : r.cat) : (preset.cat || (names.indexOf(state.lastCat) >= 0 ? state.lastCat : (names[0] || NEWCAT))),
     newCat: "",
     due: r && r.due ? isoOfDue(r.due) : (preset.due || ""),
-    noDue: r ? !r.due : false,
+    noDue: r ? !r.due : !preset.due,                 // new tasks start with "No due date"; choosing a date turns it off
     urgent: r ? r.urgent : false,
     important: r ? r.important : false,
   };
@@ -688,9 +789,10 @@ function renderModal() {
     '<div class="field"><label for="ed-desc">Task</label><input type="text" id="ed-desc" value="' + esc(e.desc) + '" placeholder="What needs to get done?" autocomplete="off"></div>' +
     '<div class="field"><label for="ed-cat">Category</label><select id="ed-cat">' + opts + "</select>" +
     (e.cat === NEWCAT ? '<input type="text" id="ed-newcat" value="' + esc(e.newCat) + '" placeholder="New category name" autocomplete="off" style="margin-top:6px">' : "") + "</div>" +
-    '<div class="field"><span class="lbl">Due date</span><div class="row"><input type="date" id="ed-due" value="' + esc(e.due) + '"' + (e.noDue ? " disabled" : "") + ">" +
+    '<div class="field"><span class="lbl">Due date</span><div class="row"><input type="date" id="ed-due" value="' + esc(e.due) + '" aria-label="Due date">' +
     '<label class="check"><input type="checkbox" id="ed-nodue"' + (e.noDue ? " checked" : "") + "> No due date</label></div>" +
-    (e.noDue ? "" : '<div class="quick"><button class="btn sm" data-act="quick" data-d="0">Today</button><button class="btn sm" data-act="quick" data-d="1">Tomorrow</button><button class="btn sm" data-act="quick" data-d="7">In a week</button></div>') + "</div>" +
+    '<div class="quick"><button class="btn sm" data-act="quick" data-d="0">Today</button><button class="btn sm" data-act="quick" data-d="1">Tomorrow</button><button class="btn sm" data-act="quick" data-d="7">In a week</button></div>' +
+    '<div class="dueHelp">' + (e.noDue ? "No deadline. Pick a date or a shortcut to add one." : "Tick \u201cNo due date\u201d to remove the deadline.") + "</div></div>" +
     '<div class="field"><span class="lbl">Matrix list</span><div class="row"><label class="check"><input type="checkbox" id="ed-urgent"' + (e.urgent ? " checked" : "") + "> Urgent</label>" +
     '<label class="check"><input type="checkbox" id="ed-important"' + (e.important ? " checked" : "") + "> Important</label></div></div>" +
     '<div class="err" id="ed-err">' + esc(e.error) + "</div>" +
@@ -764,12 +866,13 @@ document.addEventListener("click", async (ev) => {
     case "edit": openEditor(id); break;
     case "calPrev": calShift(-1); break;
     case "calNext": calShift(1); break;
-    case "calToday": state.calMonth = null; state.calDay = null; render(); break;
+    case "calToday": state.calMonth = null; state.calDay = null; state.calSel = null; render(); break;
+    case "selDay": state.calSel = t.getAttribute("data-day"); render(); break;
     case "calMore": { ev.stopPropagation(); const d = t.getAttribute("data-day"); state.calDay = state.calDay === d ? null : d; render(); break; }
     case "addDay": ev.stopPropagation(); openEditor(null, { due: t.getAttribute("data-day") }); break;
     case "calEarliest": {
       let mn = null; state.rows.forEach(r => { if (!r.done && r.due && (!mn || r.due.ts < mn.ts)) mn = r.due; });
-      if (mn) { state.calMonth = { y: mn.y, m: mn.mo }; state.calDay = null; render(); }
+      if (mn) { state.calMonth = { y: mn.y, m: mn.mo }; state.calDay = null; state.calSel = null; render(); }
       break;
     }
     case "toggle": { const r = state.rows.find(x => x.id === id); if (r) await setDone(id, !r.done); break; }
@@ -799,7 +902,7 @@ document.addEventListener("input", (ev) => {
   else if (t.id === "ed-newcat") e.newCat = t.value;
   else if (t.id === "ed-due") {
     e.due = t.value;
-    if (t.value) { e.noDue = false; const nd = document.getElementById("ed-nodue"); if (nd) nd.checked = false; }
+    if (t.value) { e.noDue = false; const nd = document.getElementById("ed-nodue"); if (nd) nd.checked = false; const hp = document.querySelector(".dueHelp"); if (hp) hp.textContent = "Tick \u201cNo due date\u201d to remove the deadline."; }
   }
 });
 document.addEventListener("change", (ev) => {
@@ -807,7 +910,7 @@ document.addEventListener("change", (ev) => {
   const e = state.editor, t = ev.target;
   if (!e || !t || !t.id) return;
   if (t.id === "ed-cat") { e.cat = t.value; e.error = ""; e.focus = t.value === NEWCAT ? "ed-newcat" : "ed-cat"; renderModal(); }
-  else if (t.id === "ed-nodue") { e.noDue = t.checked; if (t.checked) e.due = ""; e.error = ""; e.focus = "ed-nodue"; renderModal(); }
+  else if (t.id === "ed-nodue") { e.noDue = t.checked; if (t.checked) e.due = ""; e.error = ""; e.focus = t.checked ? "ed-nodue" : "ed-due"; renderModal(); }
   else if (t.id === "ed-urgent") e.urgent = t.checked;
   else if (t.id === "ed-important") e.important = t.checked;
 });
@@ -817,7 +920,7 @@ document.addEventListener("keydown", (ev) => {
     if (state.view === "calendar" && !typing && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       if (ev.key === "ArrowLeft") { ev.preventDefault(); calShift(-1); }
       else if (ev.key === "ArrowRight") { ev.preventDefault(); calShift(1); }
-      else if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); state.calMonth = null; state.calDay = null; render(); }
+      else if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); state.calMonth = null; state.calDay = null; state.calSel = null; render(); }
     }
     return;
   }
